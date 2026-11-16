@@ -44,6 +44,8 @@ function rawFetch(path, { method = 'GET', body, auth = true } = {}) {
   const isForm = body instanceof FormData;
   const headers = isForm ? {} : { 'Content-Type': 'application/json' };
   if (auth && accessToken) headers.Authorization = `Bearer ${accessToken}`;
+  // Repeats are expanded server-side; this keeps them on the user's calendar days, not the host's.
+  headers['X-Time-Zone'] = Intl.DateTimeFormat().resolvedOptions().timeZone;
   let payload;
   if (body !== undefined) payload = isForm ? body : JSON.stringify(body);
   return fetchWithTimeout(BASE + path, { method, headers, body: payload });

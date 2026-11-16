@@ -58,6 +58,13 @@ describe('apiFetch request shape', () => {
     expect(opts.headers.Authorization).toBe('Bearer tok');
   });
 
+  it('sends the browser timezone so repeats expand on the user\'s days', async () => {
+    fetch.mockResolvedValueOnce(jsonRes(200));
+    await apiFetch('/api/thing');
+    expect(fetch.mock.calls[0][1].headers['X-Time-Zone'])
+      .toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  });
+
   it('omits the auth header when no token is set', async () => {
     fetch.mockResolvedValueOnce(jsonRes(200));
     await apiFetch('/api/thing');
