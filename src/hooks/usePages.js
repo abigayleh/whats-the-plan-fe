@@ -70,7 +70,11 @@ export default function usePages() {
   }, [refresh]);
 
   // Autosave: persist content without a local refresh, so the editor keeps the cursor.
-  const saveContent = useCallback((id, content) => pagesApi.update(id, { content }), []);
+  // `baseVersion` is the copy being edited; the server refuses (409) if it has moved on.
+  const saveContent = useCallback(
+    (id, content, baseVersion) => pagesApi.update(id, { content, baseVersion }),
+    [],
+  );
 
   return {
     pages, loading, refresh, addPage, updatePage, movePage, reorderPages, deletePage, saveContent,
