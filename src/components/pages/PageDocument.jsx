@@ -86,9 +86,12 @@ function PageDocument({
     // the document out from under it.
     onFocus: () => onFocusChange?.(true),
     onBlur: () => onFocusChange?.(false),
+    // A remount (Reload) drops the editor without a blur, so clear the caret flag here.
+    onDestroy: () => onFocusChange?.(false),
   });
 
-  useEffect(() => { editor?.setEditable(editable); }, [editor, editable]);
+  // `false`: TipTap otherwise fires an update here, which saved the page on every open.
+  useEffect(() => { editor?.setEditable(editable, false); }, [editor, editable]);
 
   const ctx = useMemo(() => ({ pages }), [pages]);
 

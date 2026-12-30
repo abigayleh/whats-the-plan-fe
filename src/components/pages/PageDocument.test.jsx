@@ -155,4 +155,24 @@ describe('PageDocument', () => {
     expect(container.querySelector('.page-doc__table-toolbar')).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Text colour' })).not.toBeInTheDocument();
   });
+  // A save on open bumped the page's version, so two devices reloaded each other forever.
+  it('opening or toggling edit mode does not report a change', async () => {
+    const onChange = vi.fn();
+    const { container, rerender } = renderDoc({ content: taskDoc(false), editable: true, onChange });
+    await waitFor(() => expect(container.querySelector('.page-doc')).toBeInTheDocument());
+    rerender(<PageDocument pageId="p1" pages={[]} scopePages={[]} content={taskDoc(false)} editable={false} onChange={onChange} />);
+    rerender(<PageDocument pageId="p1" pages={[]} scopePages={[]} content={taskDoc(false)} editable onChange={onChange} />);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  // A reload remounts the editor without a blur, which left the page thinking the caret was still in it.
+  it('reports losing focus when the editor goes away', async () => {
+    const onFocusChange = vi.fn();
+    const { container, unmount } = renderDoc({
+      content: taskDoc(false), editable: true, onChange: vi.fn(), onFocusChange,
+    });
+    await waitFor(() => expect(container.querySelector('.page-doc')).toBeInTheDocument());
+    unmount();
+    await waitFor(() => expect(onFocusChange).toHaveBeenLastCalledWith(false));
+  });
 });
