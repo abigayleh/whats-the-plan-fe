@@ -3,6 +3,7 @@ import {
 } from 'vitest';
 import { render, screen } from '../../test/utils';
 import WeekTodosView from './WeekTodosView';
+import { formatDayShort } from '../../utils/date';
 import useAppData from '../../hooks/useAppData';
 
 vi.mock('../../hooks/useAppData', () => ({ default: vi.fn() }));
@@ -14,41 +15,51 @@ beforeEach(() => {
 const focusDate = new Date(2026, 6, 15);
 const noop = () => {};
 
+function renderView(props) {
+  return render(
+    <WeekTodosView
+      focusDate={focusDate}
+      weekCount={1}
+      tasks={[]}
+      unscheduledTasks={[]}
+      lists={[]}
+      onToggle={noop}
+      onOpen={noop}
+      onOpenUnscheduled={noop}
+      onLoadMore={noop}
+      {...props}
+    />,
+  );
+}
+
 describe('WeekTodosView', () => {
-  it('places a dated to-do in its weekday column', () => {
+  it('lists a dated to-do under its day', () => {
     const tasks = [{
       id: 't1', title: 'Wednesday task', status: 'todo', colorKey: 'teal', origin: 'task',
       dueDate: new Date(2026, 6, 15),
     }];
-    render(
-      <WeekTodosView
-        focusDate={focusDate}
-        tasks={tasks}
-        unscheduledTasks={[]}
-        lists={[]}
-        onToggle={noop}
-        onOpen={noop}
-        onOpenUnscheduled={noop}
-      />,
-    );
-    expect(screen.getByText('Wednesday task')).toBeInTheDocument();
+    renderView({ tasks });
+    const day = screen.getByText(formatDayShort(new Date(2026, 6, 15))).closest('section');
+    expect(day).toHaveTextContent('Wednesday task');
+  });
+
+  it('stacks every day across weekCount weeks, starting at the focused week', () => {
+    renderView({ weekCount: 2 });
+    expect(document.querySelectorAll('.week-todos__day')).toHaveLength(14);
+    expect(screen.getByText(formatDayShort(new Date(2026, 6, 12)))).toBeInTheDocument();
+    expect(screen.getByText(formatDayShort(new Date(2026, 6, 25)))).toBeInTheDocument();
+  });
+
+  it('always shows the unscheduled panel, even when empty', () => {
+    renderView();
+    expect(screen.getByText('Unscheduled to-dos')).toBeInTheDocument();
+    expect(screen.getByText('Nothing unscheduled.')).toBeInTheDocument();
     expect(screen.queryByText('No date')).not.toBeInTheDocument();
   });
 
-  it('renders a No date column when there are unscheduled to-dos', () => {
-    const unscheduled = [{ id: 'u1', title: 'Someday', status: 'todo', colorKey: 'teal', origin: 'task' }];
-    render(
-      <WeekTodosView
-        focusDate={focusDate}
-        tasks={[]}
-        unscheduledTasks={unscheduled}
-        lists={[]}
-        onToggle={noop}
-        onOpen={noop}
-        onOpenUnscheduled={noop}
-      />,
-    );
-    expect(screen.getByText('No date')).toBeInTheDocument();
-    expect(screen.getByText('Someday')).toBeInTheDocument();
+  it('lists unscheduled to-dos in the side panel', () => {
+    const unscheduledTasks = [{ id: 'u1', title: 'Someday', status: 'todo', colorKey: 'teal', origin: 'task' }];
+    renderView({ unscheduledTasks });
+    expect(screen.getByText('Someday').closest('.unscheduled-panel')).not.toBeNull();
   });
 });

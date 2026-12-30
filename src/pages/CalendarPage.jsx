@@ -25,15 +25,15 @@ import {
   isItemRecurring, isTaskOnDay, isTaskTimed, isTaskOverdue,
 } from '../utils/tasks';
 import {
-  addDays, addMonths, startOfDay, getMonthGrid, getWeekDays,
-  formatFullDate, formatMonthYear, formatWeekRange,
+  addDays, addMonths, startOfDay, startOfWeek, getMonthGrid, getWeekDays,
+  formatDateShort, formatFullDate, formatMonthYear, formatWeekRange,
 } from '../utils/date';
 import useDocumentTitle from '../hooks/useDocumentTitle';
 
 const DAY_MS = 86400000;
-// Pre-redefinition stored values ('events'/'tasks') migrate to their closest new meaning:
-// 'events' hid all to-dos → closest today is 'calendar' (grid-only); 'tasks' → 'todos' (list-only).
-const LEGACY_CONTENT_FILTER = { events: 'calendar', tasks: 'todos' };
+// Older stored values migrate to the two current modes: anything grid-based → 'calendar'.
+const LEGACY_CONTENT_FILTER = { all: 'calendar', events: 'calendar', tasks: 'todos' };
+const TODO_WEEKS_PER_LOAD = 4;
 
 function CalendarPage() {
   useDocumentTitle('Calendar');
@@ -44,14 +44,16 @@ function CalendarPage() {
     saveItem, deleteItem, skipOccurrence, moveItem, toggleStatus,
   } = usePlanItems();
   const [view, setView] = useLocalStorageState('calendar-view', 'month');
-  const [contentFilterRaw, setContentFilter] = useLocalStorageState('calendar-content-filter', 'all');
+  const [contentFilterRaw, setContentFilter] = useLocalStorageState('calendar-content-filter', 'calendar');
   const contentFilter = LEGACY_CONTENT_FILTER[contentFilterRaw] ?? contentFilterRaw;
   const [onlyMine, setOnlyMine] = useLocalStorageState('calendar-only-mine', false);
   const [showCompleted, setShowCompleted] = useLocalStorageState('calendar-show-completed', true);
-  const [showUnscheduledTray, setShowUnscheduledTray] = useLocalStorageState('calendar-show-unscheduled', false);
+  const [showUnscheduledTray, setShowUnscheduledTray] = useLocalStorageState('calendar-show-unscheduled', true);
   // Deliberately not persisted: opening the calendar always lands on today, whatever day was
   // last browsed. Only the view mode is remembered.
   const [focusDate, setFocusDate] = useState(() => new Date());
+  // Todos mode lists this many weeks from the focused week, growing as the list scrolls.
+  const [todoWeeks, setTodoWeeks] = useState(TODO_WEEKS_PER_LOAD);
   const [hiddenGroupIds, setHiddenGroupIds] = useLocalStorageSet('calendar-hidden-groups');
   const [hiddenListIds, setHiddenListIds] = useLocalStorageSet('calendar-hidden-lists');
   // null | { mode:'new', seed, defaultOrigin } | { mode:'edit', item, occurrenceDay? }
@@ -68,15 +70,19 @@ function CalendarPage() {
     setSelectedDay(today);
   });
 
+  const isTodoList = view === 'week' && contentFilter === 'todos';
+  const loadMoreTodoWeeks = useCallback(() => setTodoWeeks((n) => n + TODO_WEEKS_PER_LOAD), []);
+
   const range = useMemo(() => {
     let days;
-    if (view === 'month') days = getMonthGrid(focusDate);
+    if (isTodoList) days = [startOfWeek(focusDate), addDays(startOfWeek(focusDate), todoWeeks * 7 - 1)];
+    else if (view === 'month') days = getMonthGrid(focusDate);
     else if (view === 'week') days = getWeekDays(focusDate);
     else days = [focusDate];
     const start = startOfDay(days[0]);
     const end = new Date(startOfDay(days[days.length - 1]).getTime() + DAY_MS);
     return { startISO: start.toISOString(), endISO: end.toISOString() };
-  }, [view, focusDate]);
+  }, [view, focusDate, isTodoList, todoWeeks]);
 
   const { items, refetch } = useCalendarItems(range.startISO, range.endISO);
 
@@ -356,16 +362,15 @@ function CalendarPage() {
     setPlanItemModal({ mode: 'new', defaultOrigin: 'task', seed: { dueDate: focusDate } });
   }
 
-  const label = view === 'month'
-    ? formatMonthYear(focusDate)
-    : view === 'week'
-      ? formatWeekRange(getWeekDays(focusDate))
-      : formatFullDate(focusDate);
+  let label;
+  if (isTodoList) label = `From ${formatDateShort(startOfWeek(focusDate))}`;
+  else if (view === 'month') label = formatMonthYear(focusDate);
+  else if (view === 'week') label = formatWeekRange(getWeekDays(focusDate));
+  else label = formatFullDate(focusDate);
 
-  // The standalone tray only exists for week view, and only in 'Both' mode: 'Calendar' mode
-  // shows no list panels at all, 'Todos' mode replaces the grid with its own full list instead.
+  // Week Calendar mode shows the tray below the grid; Todos mode always has its own side panel.
   // Day view has its own "Unscheduled" section inside DayTodoPanel (also gated on showUnscheduledTray).
-  const showUnscheduledTrayPanel = showUnscheduledTray && contentFilter === 'all' && view === 'week';
+  const showUnscheduledTrayPanel = showUnscheduledTray && view === 'week' && !isTodoList;
 
   const dailyView = (
     <CalendarDaily
@@ -389,12 +394,14 @@ function CalendarPage() {
   const weekTodosView = (
     <WeekTodosView
       focusDate={focusDate}
+      weekCount={todoWeeks}
       tasks={baseVisibleItems}
       unscheduledTasks={unscheduledTasks}
       lists={lists}
       onToggle={toggleItemStatus}
       onOpen={openItem}
       onOpenUnscheduled={openTaskById}
+      onLoadMore={loadMoreTodoWeeks}
     />
   );
 
@@ -443,15 +450,16 @@ function CalendarPage() {
         >
           {showCompleted ? 'Hide completed' : 'Show completed'}
         </button>
-        <button
-          type="button"
-          className={`filter-toggle${showUnscheduledTray ? ' filter-toggle--active' : ''}`}
-          onClick={() => setShowUnscheduledTray((prev) => !prev)}
-          aria-pressed={showUnscheduledTray}
-          disabled={view !== 'day' && contentFilter !== 'all'}
-        >
-          Show unscheduled to-dos
-        </button>
+        {view !== 'month' && !isTodoList && (
+          <button
+            type="button"
+            className={`filter-toggle${showUnscheduledTray ? ' filter-toggle--active' : ''}`}
+            onClick={() => setShowUnscheduledTray((prev) => !prev)}
+            aria-pressed={showUnscheduledTray}
+          >
+            {showUnscheduledTray ? 'Hide unscheduled to-dos' : 'Show unscheduled to-dos'}
+          </button>
+        )}
       </div>
 
       <div className="calendar-view">
@@ -481,12 +489,11 @@ function CalendarPage() {
           </>
         )}
         {view === 'week' && (
-          contentFilter === 'todos' ? weekTodosView : (
+          isTodoList ? weekTodosView : (
             <>
               <CalendarWeekly
                 focusDate={focusDate}
                 tasks={baseVisibleItems}
-                showAllday={contentFilter === 'all'}
                 onSelectDay={handleSelectDay}
                 onToggleTask={toggleItemStatus}
                 onOpenTask={openItem}

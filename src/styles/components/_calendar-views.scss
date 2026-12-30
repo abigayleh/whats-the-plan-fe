@@ -410,21 +410,25 @@ $timeline-allday-height: 2.75rem;
   }
 }
 
-// Todos mode: week day-columns, each a list of that day's to-dos.
+// Todos mode: days stacked vertically (endless scroll) with unscheduled to-dos alongside.
 .week-todos {
-  display: flex;
-  gap: 1px;
-  background: $color-border;
-  border: 1px solid $color-border;
-  border-radius: $radius-md;
-  overflow-x: auto;
+  display: grid;
+  grid-template-columns: 1fr 20rem;
+  align-items: start;
+  gap: $spacing-md;
 
-  &__col {
-    flex: 1 1 0;
-    min-width: 9rem;
-    display: flex;
-    flex-direction: column;
-    background: $color-surface;
+  &__days {
+    @include card;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  &__day {
+    padding: $spacing-sm $spacing-md;
+
+    & + & {
+      border-top: 1px solid $color-border;
+    }
 
     &--today {
       background: $color-primary-soft;
@@ -432,14 +436,7 @@ $timeline-allday-height: 2.75rem;
   }
 
   &__head {
-    display: flex;
-    align-items: baseline;
-    gap: $spacing-xs;
-    padding: $spacing-xs $spacing-sm;
-    border-bottom: 1px solid $color-border;
-  }
-
-  &__weekday {
+    margin: 0;
     font-size: $font-size-xs;
     font-weight: 600;
     text-transform: uppercase;
@@ -447,28 +444,27 @@ $timeline-allday-height: 2.75rem;
     color: $color-text-muted;
   }
 
-  &__daynum {
-    font-weight: 600;
-  }
-
-  &__list {
-    display: flex;
-    flex-direction: column;
-    padding: 0 $spacing-sm $spacing-sm;
-  }
-
   &__empty {
-    padding: $spacing-xs;
+    margin: 0;
     color: $color-text-muted;
-    text-align: center;
   }
 
-  // Narrow columns: let the title wrap instead of truncating to nothing.
-  .task-row {
-    align-items: flex-start;
+  .unscheduled-panel {
+    position: sticky;
+    top: $spacing-md;
   }
 
   .task-row__title {
     white-space: normal;
+  }
+
+  // The list never ends, so the unscheduled panel goes first on a phone where it'd be unreachable below.
+  @include respond-below(tablet) {
+    grid-template-columns: 1fr;
+
+    .unscheduled-panel {
+      position: static;
+      order: -1;
+    }
   }
 }

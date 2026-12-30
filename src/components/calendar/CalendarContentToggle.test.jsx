@@ -3,9 +3,9 @@ import { render, screen, userEvent } from '../../test/utils';
 import CalendarContentToggle from './CalendarContentToggle';
 
 describe('CalendarContentToggle', () => {
-  it('renders the three content options', () => {
-    render(<CalendarContentToggle value="all" onChange={() => {}} />);
-    expect(screen.getByRole('button', { name: 'Both' })).toBeInTheDocument();
+  it('renders the Calendar and Todos options', () => {
+    render(<CalendarContentToggle value="calendar" onChange={() => {}} />);
+    expect(screen.queryByRole('button', { name: 'Both' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Calendar' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Todos' })).toBeInTheDocument();
   });
@@ -17,8 +17,8 @@ describe('CalendarContentToggle', () => {
 
   it('calls onChange with the option key', async () => {
     const onChange = vi.fn();
-    render(<CalendarContentToggle value="all" onChange={onChange} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Calendar' }));
-    expect(onChange).toHaveBeenCalledWith('calendar');
+    render(<CalendarContentToggle value="calendar" onChange={onChange} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Todos' }));
+    expect(onChange).toHaveBeenCalledWith('todos');
   });
 });

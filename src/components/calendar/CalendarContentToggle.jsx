@@ -1,5 +1,4 @@
 const OPTIONS = [
-  { key: 'all', label: 'Both' },
   { key: 'calendar', label: 'Calendar' },
   { key: 'todos', label: 'Todos' },
 ];

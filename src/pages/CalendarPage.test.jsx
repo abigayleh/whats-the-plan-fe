@@ -79,9 +79,10 @@ describe('CalendarPage', () => {
 
   it('reveals the content toggle when switching to the week view', async () => {
     renderWithRouter(<CalendarPage />);
-    expect(screen.queryByRole('button', { name: 'Both' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Todos' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Week' }));
-    expect(screen.getByRole('button', { name: 'Both' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Todos' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Both' })).not.toBeInTheDocument();
   });
 
   describe('creating an item', () => {

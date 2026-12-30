@@ -1,9 +1,12 @@
-import { getWeekDays, isToday } from '../../utils/date';
+import { useEffect, useRef } from 'react';
+import {
+  addDays, formatDayShort, isToday, startOfWeek,
+} from '../../utils/date';
 import { isTaskOnDay, isTaskTimed } from '../../utils/tasks';
 import TaskRow from '../lists/TaskRow';
+import UnscheduledPanel from './UnscheduledPanel';
 
-// Todos-per-day for the week: same day-of-week columns as the grid, but each day's to-dos
-// are listed (timed first) rather than laid out on an hourly timeline. Events are omitted.
+// Each day's to-dos, timed first. Events are omitted — this is the to-do list mode.
 function todosForDay(tasks, day) {
   return tasks
     .filter((t) => t.origin === 'task' && isTaskOnDay(t, day))
@@ -16,53 +19,49 @@ function todosForDay(tasks, day) {
     });
 }
 
-function TodoColumn({
-  label, dayNum, today, todos, lists, onToggle, onOpen,
-}) {
-  return (
-    <div className={`week-todos__col${today ? ' week-todos__col--today' : ''}`}>
-      <div className="week-todos__head">
-        <span className="week-todos__weekday">{label}</span>
-        {dayNum != null && <span className="week-todos__daynum">{dayNum}</span>}
-      </div>
-      <div className="week-todos__list">
-        {todos.length === 0
-          ? <p className="week-todos__empty">—</p>
-          : todos.map((t) => (
-            <TaskRow key={t.id} task={t} lists={lists} onToggle={onToggle} onClick={onOpen} plain />
-          ))}
-      </div>
-    </div>
-  );
-}
-
+// Days stacked vertically from the focused week, `weekCount` weeks long. Scrolling the
+// sentinel at the bottom into view asks for more weeks; unscheduled to-dos sit alongside.
 function WeekTodosView({
-  focusDate, tasks, unscheduledTasks, lists, onToggle, onOpen, onOpenUnscheduled,
+  focusDate, weekCount, tasks, unscheduledTasks, lists,
+  onToggle, onOpen, onOpenUnscheduled, onLoadMore,
 }) {
-  const days = getWeekDays(focusDate);
+  const sentinelRef = useRef(null);
+  const start = startOfWeek(focusDate);
+  const days = Array.from({ length: weekCount * 7 }, (_, i) => addDays(start, i));
+
+  useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined' || !sentinelRef.current) return undefined;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) onLoadMore();
+    });
+    observer.observe(sentinelRef.current);
+    return () => observer.disconnect();
+  }, [onLoadMore]);
+
   return (
     <div className="week-todos">
-      {days.map((day) => (
-        <TodoColumn
-          key={day.toISOString()}
-          label={day.toLocaleDateString(undefined, { weekday: 'short' })}
-          dayNum={day.getDate()}
-          today={isToday(day)}
-          todos={todosForDay(tasks, day)}
-          lists={lists}
-          onToggle={onToggle}
-          onOpen={onOpen}
-        />
-      ))}
-      {unscheduledTasks.length > 0 && (
-        <TodoColumn
-          label="No date"
-          todos={unscheduledTasks}
-          lists={lists}
-          onToggle={onToggle}
-          onOpen={onOpenUnscheduled}
-        />
-      )}
+      <div className="week-todos__days">
+        {days.map((day) => {
+          const todos = todosForDay(tasks, day);
+          return (
+            <section key={day.toISOString()} className={`week-todos__day${isToday(day) ? ' week-todos__day--today' : ''}`}>
+              <h3 className="week-todos__head">{formatDayShort(day)}</h3>
+              {todos.length === 0
+                ? <p className="week-todos__empty">—</p>
+                : todos.map((t) => (
+                  <TaskRow key={t.id} task={t} lists={lists} onToggle={onToggle} onClick={onOpen} plain />
+                ))}
+            </section>
+          );
+        })}
+        <div ref={sentinelRef} />
+      </div>
+      <UnscheduledPanel
+        tasks={unscheduledTasks}
+        lists={lists}
+        onToggle={onToggle}
+        onOpen={onOpenUnscheduled}
+      />
     </div>
   );
 }
