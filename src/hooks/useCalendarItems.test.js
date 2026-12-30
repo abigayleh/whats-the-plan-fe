@@ -12,6 +12,7 @@ vi.mock('../api/tasks');
 vi.mock('../socket/socketClient', () => {
   const handlers = {};
   return {
+    isReconnect: () => true,
     socket: {
       on: (e, fn) => { (handlers[e] ||= new Set()).add(fn); },
       off: (e, fn) => { handlers[e]?.delete(fn); },

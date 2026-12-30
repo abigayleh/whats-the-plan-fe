@@ -3,11 +3,12 @@ import {
 } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import useSocketEvents from './useSocketEvents';
-import { socket } from '../socket/socketClient';
+import { socket, isReconnect } from '../socket/socketClient';
 
 vi.mock('../socket/socketClient', () => {
   const handlers = {};
   return {
+    isReconnect: vi.fn(() => true),
     socket: {
       on: (e, fn) => { (handlers[e] ||= new Set()).add(fn); },
       off: (e, fn) => { handlers[e]?.delete(fn); },
@@ -33,7 +34,15 @@ describe('useSocketEvents', () => {
     const handler = vi.fn();
     renderHook(() => useSocketEvents(EVENTS, handler));
     act(() => socket.__emit('connect'));
-    expect(handler).toHaveBeenCalledWith(undefined);
+    expect(handler).toHaveBeenCalledWith();
+  });
+
+  it('skips the first connect of a session, since callers already fetch on mount', () => {
+    isReconnect.mockReturnValueOnce(false);
+    const handler = vi.fn();
+    renderHook(() => useSocketEvents(EVENTS, handler));
+    act(() => socket.__emit('connect'));
+    expect(handler).not.toHaveBeenCalled();
   });
 
   it('stays unsubscribed when the handler is null', () => {
