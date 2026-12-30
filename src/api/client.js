@@ -97,8 +97,15 @@ export async function ensureFreshToken() {
   }
 }
 
+// On page load the access token (memory-only) is gone, so a first request would always 401.
+// Minting one up front saves that wasted round trip — costly against a cold-starting server.
+async function authedFetch(path, options = {}) {
+  if (options.auth !== false && !accessToken && getRefreshToken()) await refreshTokens();
+  return rawFetch(path, options);
+}
+
 export async function apiFetch(path, options = {}) {
-  let res = await rawFetch(path, options);
+  let res = await authedFetch(path, options);
   if (res.status === 401 && options.auth !== false) {
     await refreshTokens();
     res = await rawFetch(path, options);
@@ -111,7 +118,7 @@ export async function apiFetch(path, options = {}) {
 
 // Files sit behind Bearer auth, so they can't be loaded via a plain <img src>.
 export async function apiFetchBlob(path) {
-  let res = await rawFetch(path);
+  let res = await authedFetch(path);
   if (res.status === 401) {
     await refreshTokens();
     res = await rawFetch(path);

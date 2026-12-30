@@ -146,6 +146,24 @@ describe('apiFetch 401 -> refresh -> retry', () => {
     expect(getRefreshToken()).toBe('r2');
   });
 
+  it('mints an access token first when only a refresh token is stored (page load)', async () => {
+    localStorage.setItem('wtp_refresh', 'r1');
+    fetch
+      .mockResolvedValueOnce(jsonRes(200, { accessToken: 'new', refreshToken: 'r2' })) // refresh
+      .mockResolvedValueOnce(jsonRes(200, { user: { id: 'u1' } }));
+    expect(await apiFetch('/api/auth/me')).toEqual({ user: { id: 'u1' } });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch.mock.calls[0][0]).toContain('/api/auth/refresh');
+    expect(fetch.mock.calls[1][1].headers.Authorization).toBe('Bearer new');
+  });
+
+  it('does not refresh up front for an auth:false request', async () => {
+    localStorage.setItem('wtp_refresh', 'r1');
+    fetch.mockResolvedValueOnce(jsonRes(200));
+    await apiFetch('/api/auth/login', { method: 'POST', auth: false });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('does not refresh on 401 when auth:false', async () => {
     setTokens({ accessToken: 'old', refreshToken: 'r1' });
     fetch.mockResolvedValueOnce(jsonRes(401, { error: 'nope' }));
