@@ -466,11 +466,11 @@ $timeline-allday-height: 2.75rem;
 }
 
 // Type-to-rename field in a TaskRow: reads as plain title text until focused.
-// Same box in both states, so the title doesn't shift when it turns into a field.
+// Same box in both states, only as wide as the text so the rest of the row stays a drag handle.
 .task-row__title-text,
 .task-row__title-input {
-  flex: 1;
   min-width: 0;
+  max-width: 100%;
   padding: 0.125rem $spacing-xs;
   margin-left: -$spacing-xs;
   border: 1px solid transparent;
@@ -486,6 +486,7 @@ $timeline-allday-height: 2.75rem;
 }
 
 .task-row__title-input {
+  field-sizing: content;
   background: transparent;
   color: inherit;
   font: inherit;

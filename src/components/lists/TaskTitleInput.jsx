@@ -5,6 +5,7 @@ import { useRef, useState } from 'react';
 // saves; Escape or an emptied name reverts. Clicks and keys never reach the row's own handlers.
 function TaskTitleInput({ title, onRename }) {
   const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(title);
   const cancelled = useRef(false);
 
   if (!editing) {
@@ -14,6 +15,7 @@ function TaskTitleInput({ title, onRename }) {
         className="task-row__title-text"
         onClick={(e) => {
           e.stopPropagation();
+          setValue(title);
           setEditing(true);
         }}
       >
@@ -22,8 +24,8 @@ function TaskTitleInput({ title, onRename }) {
     );
   }
 
-  function commit(e) {
-    const next = e.target.value.trim();
+  function commit() {
+    const next = value.trim();
     if (!cancelled.current && next && next !== title) onRename(next);
     cancelled.current = false;
     setEditing(false);
@@ -32,7 +34,10 @@ function TaskTitleInput({ title, onRename }) {
   return (
     <input
       className="task-row__title-input"
-      defaultValue={title}
+      value={value}
+      // Sized to the text (field-sizing does it exactly where supported), leaving the row draggable.
+      size={Math.max(value.length, 1)}
+      onChange={(e) => setValue(e.target.value)}
       aria-label="To-do name"
       // eslint-disable-next-line jsx-a11y/no-autofocus
       autoFocus
