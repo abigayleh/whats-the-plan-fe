@@ -663,4 +663,6 @@ src/
 - **File storage swap**: change write/read logic in attachment service only — DB schema and API routes are unchanged.
 - **Poll scope**: polls are always group-scoped (no private polls — doesn't make sense to poll yourself).
 - **Sentry**: init lives in `src/utils/sentry.js`, gated on `VITE_SENTRY_DSN` (unset = SDK never starts, so dev and tests are untouched). The error boundary is in `main.jsx` *outside* `<App/>` so it also catches provider throws; failures outside render (socket-driven refreshes in `AppProvider`) call `captureError` explicitly. Source map upload runs only on the client build pass with `SENTRY_AUTH_TOKEN` set — never on the `--ssr` pass, where a second upload races the first one's cleanup.
+- **Startup cache**: `src/utils/cache.js` keeps the last *raw* API responses (user, groups, lists+tasks, visible calendar range) so a returning user sees data while a cold backend wakes. Wiped on every session change; bump its `VERSION` when a cached response shape changes.
+- **Socket `connect`**: `useSocketEvents` refetches only on a *re*connect (`isReconnect` in `socketClient.js`) — every data hook must fetch on mount itself. Transient token-refresh retries live in `api/client.js`, not in callers.
 - **Sub-groups**: dropped for now. Can be reintroduced as member tags/labels without schema changes beyond a `Tag` join table.
