@@ -14,6 +14,7 @@ import {
   combineDateAndTime, getTaskDay, isTaskTimed, shiftEndTime, toDateInputValue, toTimeInputValue,
 } from '../../utils/tasks';
 import { formatDayShort } from '../../utils/date';
+import { getDefaultListId } from '../../utils/lists';
 
 // Create/edit a PlanItem: a to-do (scoped by its list) or a bare calendar event (scoped by
 // a group picked directly). Which one this is is decided by whether a list is selected —
@@ -32,11 +33,7 @@ function PlanItemModal({
   const isEdit = Boolean(item);
   const writableLists = lists.filter((l) => !l.isSystem);
 
-  // Where a new to-do lands with no explicit target: the space's chosen default (a personal
-  // default wins, since a fresh to-do starts in the personal space), else the first list.
-  const preferredListId = writableLists.find((l) => l.isDefault && !l.groupId)?.id
-    ?? writableLists.find((l) => l.isDefault)?.id
-    ?? writableLists[0]?.id;
+  const preferredListId = getDefaultListId(lists);
 
   // The user's explicit List choice; `undefined` until they make one, so a new item follows the
   // default below (which lands right even when `lists` was still loading at open time).

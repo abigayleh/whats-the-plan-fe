@@ -28,6 +28,7 @@ import {
   addDays, addMonths, startOfDay, getMonthGrid, getWeekDays,
   formatDateShort, formatFullDate, formatMonthYear, formatWeekRange,
 } from '../utils/date';
+import { getDefaultListId } from '../utils/lists';
 import useDocumentTitle from '../hooks/useDocumentTitle';
 
 const DAY_MS = 86400000;
@@ -319,6 +320,14 @@ function CalendarPage() {
     await refetch();
   }
 
+  // Todos list add box: a new to-do in the default list on `day`; the view then places it.
+  async function handleCreateTodo(day, title) {
+    const { item } = await saveItem(null, {
+      origin: 'task', listId: newTodoListId, title, dueDate: startOfDay(day),
+    });
+    return item.id;
+  }
+
   async function handleRenameTodo(item, title) {
     try {
       await saveItem(item, { title });
@@ -375,6 +384,8 @@ function CalendarPage() {
     await handlePushToTomorrow(item);
   }
 
+  const newTodoListId = getDefaultListId(lists);
+
   function openNewTodo() {
     setPlanItemModal({ mode: 'new', defaultOrigin: 'task', seed: { dueDate: focusDate } });
   }
@@ -421,6 +432,7 @@ function CalendarPage() {
       onLoadMore={loadMoreTodoWeeks}
       onRename={handleRenameTodo}
       onArrange={handleArrangeTodo}
+      onCreate={newTodoListId ? handleCreateTodo : undefined}
     />
   );
 

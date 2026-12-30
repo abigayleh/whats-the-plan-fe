@@ -22,7 +22,8 @@ function seriesLabel(task, repeat, anchorDay) {
 }
 
 function TaskRow({
-  task, lists, onToggle, onClick, onRename, draggable = false, plain = false, day = null,
+  task, lists, onToggle, onClick, onRename, onRenameEnter, draggable = false, plain = false,
+  day = null,
 }) {
   // A whole recurring series (list view) has a live recurrenceRule; a single calendar
   // occurrence does not. `day` names the day this row stands for — an Overdue row, or a
@@ -93,7 +94,13 @@ function TaskRow({
         <span className="task-row__title">
           <EntityIcon icon={task.icon} className="task-row__icon" />
           {onRename
-            ? <TaskTitleInput title={task.title} onRename={(title) => onRename(task, title)} />
+            ? (
+              <TaskTitleInput
+                title={task.title}
+                onRename={(title) => onRename(task, title)}
+                onEnter={onRenameEnter && (() => onRenameEnter(task))}
+              />
+            )
             : <Linkify text={task.title} />}
           {task.recurrenceRule && <RepeatIcon className="task-row__repeat-icon" />}
         </span>

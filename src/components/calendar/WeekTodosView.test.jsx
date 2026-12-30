@@ -1,8 +1,9 @@
 import {
   describe, it, expect, vi, beforeEach,
 } from 'vitest';
+import { useState } from 'react';
 import {
-  render, screen, fireEvent, waitFor,
+  render, screen, fireEvent, waitFor, userEvent,
 } from '../../test/utils';
 import WeekTodosView from './WeekTodosView';
 import { formatDayShort, formatTime } from '../../utils/date';
@@ -131,6 +132,99 @@ describe('WeekTodosView', () => {
       renderView({ tasks: [task('a', 'Alpha'), repeat], onArrange });
       drop(screen.getByText('Alpha'), 'r');
       expect(onArrange).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('adding', () => {
+    const day = new Date(2026, 6, 15);
+    const task = (id, title, position) => ({
+      id, sourceId: id, title, status: 'todo', colorKey: 'teal', origin: 'task', dueDate: day, position,
+    });
+    const dayOf = (text) => screen.getByText(text).closest('section');
+    const order = (onArrange, call = 0) => onArrange.mock.calls[call][2].map((t) => t.sourceId);
+
+    it('shows no add box without onCreate', () => {
+      renderView();
+      expect(screen.queryByRole('textbox', { name: 'New to-do' })).not.toBeInTheDocument();
+    });
+
+    it("adds a to-do at the end of the day from the day's add box", async () => {
+      const onCreate = vi.fn().mockResolvedValue('new');
+      const onArrange = vi.fn().mockResolvedValue();
+      renderView({ tasks: [task('a', 'Alpha', 0)], onCreate, onArrange });
+      const box = dayOf('Alpha').querySelector('.quick-add-input');
+      await userEvent.type(box, 'Buy milk{Enter}');
+      expect(onCreate).toHaveBeenCalledWith(day, 'Buy milk');
+      await waitFor(() => expect(onArrange).toHaveBeenCalled());
+      expect(order(onArrange)).toEqual(['a', 'new']);
+      expect(box).toHaveValue('');
+    });
+
+    it('puts the title back when the save fails', async () => {
+      const onCreate = vi.fn().mockRejectedValue(new Error('offline'));
+      renderView({ tasks: [task('a', 'Alpha', 0)], onCreate });
+      const box = dayOf('Alpha').querySelector('.quick-add-input');
+      await userEvent.type(box, 'Buy milk{Enter}');
+      await waitFor(() => expect(box).toHaveValue('Buy milk'));
+    });
+
+    it('opens an add box below a to-do after Enter on its rename, and adds there', async () => {
+      const onCreate = vi.fn().mockResolvedValue('new');
+      const onArrange = vi.fn().mockResolvedValue();
+      renderView({ tasks: [task('a', 'Alpha', 0), task('b', 'Bravo', 1)], onCreate, onArrange });
+      await userEvent.click(screen.getByText('Alpha'));
+      await userEvent.keyboard('{Enter}');
+      const draft = screen.getByText('Alpha').closest('.task-row').nextElementSibling;
+      expect(draft).toHaveClass('quick-add-input');
+      expect(draft).toHaveFocus();
+      await userEvent.type(draft, 'Between{Enter}');
+      await waitFor(() => expect(onArrange).toHaveBeenCalled());
+      expect(order(onArrange)).toEqual(['a', 'new', 'b']);
+    });
+
+    it('closes the box below a to-do on Escape', async () => {
+      renderView({ tasks: [task('a', 'Alpha', 0)], onCreate: vi.fn() });
+      await userEvent.click(screen.getByText('Alpha'));
+      await userEvent.keyboard('{Enter}');
+      await userEvent.keyboard('{Escape}');
+      expect(dayOf('Alpha').querySelectorAll('.quick-add-input')).toHaveLength(1);
+    });
+
+    it('keeps quick successive adds in typed order, the box following each new row', async () => {
+      let n = 0;
+      const onCreate = vi.fn(async () => { n += 1; return `new${n}`; });
+      const onArrange = vi.fn();
+      // Stands in for CalendarPage: saving an order refetches, so the new rows show up.
+      function Harness() {
+        const [tasks, setTasks] = useState([task('a', 'Alpha', 0), task('b', 'Bravo', 1)]);
+        async function arrange(item, d, ordered) {
+          onArrange(item, d, ordered);
+          setTasks(ordered.map(({ sourceId }, i) => task(sourceId, sourceId, i)));
+        }
+        return (
+          <WeekTodosView
+            focusDate={focusDate}
+            weekCount={1}
+            tasks={tasks}
+            unscheduledTasks={[]}
+            lists={[]}
+            onToggle={noop}
+            onOpen={noop}
+            onOpenUnscheduled={noop}
+            onLoadMore={noop}
+            onRename={noop}
+            onArrange={arrange}
+            onCreate={onCreate}
+          />
+        );
+      }
+      render(<Harness />);
+      await userEvent.click(screen.getByText('Alpha'));
+      await userEvent.keyboard('{Enter}');
+      await userEvent.keyboard('One{Enter}Two{Enter}');
+      await waitFor(() => expect(onArrange).toHaveBeenCalledTimes(2));
+      expect(order(onArrange, 1)).toEqual(['a', 'new1', 'new2', 'b']);
+      expect(screen.getByText('new2').closest('.task-row').nextElementSibling).toHaveFocus();
     });
   });
 });

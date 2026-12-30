@@ -5,11 +5,12 @@ import TaskTitleInput from './TaskTitleInput';
 function setup() {
   const onRename = vi.fn();
   const onRowClick = vi.fn();
+  const onEnter = vi.fn();
   render(
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
-    <div onClick={onRowClick}><TaskTitleInput title="Buy milk" onRename={onRename} /></div>,
+    <div onClick={onRowClick}><TaskTitleInput title="Buy milk" onRename={onRename} onEnter={onEnter} /></div>,
   );
-  return { onRename, onRowClick };
+  return { onRename, onRowClick, onEnter };
 }
 
 // The title is plain text until clicked; clicking turns it into a focused field.
@@ -41,5 +42,14 @@ describe('TaskTitleInput', () => {
     await userEvent.tab();
     expect(onRename).not.toHaveBeenCalled();
     expect(screen.getByText('Buy milk')).toBeInTheDocument();
+  });
+
+  it('calls onEnter after saving on Enter, but not on Escape', async () => {
+    const { onRename, onEnter } = setup();
+    await userEvent.type(await openField(), '{Escape}');
+    expect(onEnter).not.toHaveBeenCalled();
+    await userEvent.type(await openField(), ' now{Enter}');
+    expect(onRename).toHaveBeenCalledWith('Buy milk now');
+    expect(onEnter).toHaveBeenCalledTimes(1);
   });
 });

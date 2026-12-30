@@ -162,7 +162,7 @@ function ListSection({
             <div className="list-section__quick-add">
               <input
                 type="text"
-                className="list-section__quick-add-input"
+                className="quick-add-input"
                 placeholder="Add a to-do…"
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}

@@ -2,8 +2,9 @@ import { useRef, useState } from 'react';
 
 // Click-to-rename title for a TaskRow. It stays plain text until clicked, so the row can still be
 // dragged by its title (an input would grab the drag as a text selection). Enter or leaving
-// saves; Escape or an emptied name reverts. Clicks and keys never reach the row's own handlers.
-function TaskTitleInput({ title, onRename }) {
+// saves (Enter then calls `onEnter`); Escape or an emptied name reverts. Clicks and keys never
+// reach the row's own handlers.
+function TaskTitleInput({ title, onRename, onEnter }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(title);
   const cancelled = useRef(false);
@@ -47,6 +48,7 @@ function TaskTitleInput({ title, onRename }) {
         e.stopPropagation();
         if (e.key === 'Escape') cancelled.current = true;
         if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur();
+        if (e.key === 'Enter') onEnter?.();
       }}
     />
   );

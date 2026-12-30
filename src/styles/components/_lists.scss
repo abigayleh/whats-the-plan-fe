@@ -117,29 +117,6 @@
     border-top: 1px solid $color-border;
   }
 
-  &__quick-add-input {
-    width: 100%;
-    padding: 0.25rem 0;
-    border: none;
-    background: transparent;
-    font-family: inherit;
-    font-size: $font-size-base;
-    color: $color-text;
-
-    // 16px keeps iOS Safari from zooming in when the field is focused.
-    @include respond-below(tablet) {
-      font-size: 1rem;
-    }
-
-    &::placeholder {
-      color: $color-text-muted;
-    }
-
-    &:focus {
-      outline: none;
-    }
-  }
-
   @each $key, $pair in $accent-map {
     &--#{$key} &__color-dot {
       background: list.nth($pair, 1);
@@ -394,5 +371,29 @@
       background: list.nth($pair, 1);
       border-color: list.nth($pair, 1);
     }
+  }
+}
+
+// Borderless "Add a to-do…" field (list quick-add, week Todos add box).
+.quick-add-input {
+  width: 100%;
+  padding: 0.25rem 0;
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: $font-size-base;
+  color: $color-text;
+
+  // 16px keeps iOS Safari from zooming in when the field is focused.
+  @include respond-below(tablet) {
+    font-size: 1rem;
+  }
+
+  &::placeholder {
+    color: $color-text-muted;
+  }
+
+  &:focus {
+    outline: none;
   }
 }

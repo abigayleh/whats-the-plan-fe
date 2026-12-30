@@ -5,6 +5,7 @@ import {
 import { getTaskDay, isTaskOnDay, isTaskTimed } from '../../utils/tasks';
 import TaskRow from '../lists/TaskRow';
 import UnscheduledPanel from './UnscheduledPanel';
+import TodoQuickAdd from './TodoQuickAdd';
 
 const minutesOf = (d) => d.getHours() * 60 + d.getMinutes();
 
@@ -33,17 +34,27 @@ function dropIndexAt(section, clientY) {
   return i === -1 ? rows.length : i;
 }
 
+const dayTodos = (tasks, day) => sortDay(
+  tasks.filter((t) => t.origin === 'task' && isTaskOnDay(t, day)),
+  (t) => t.position,
+);
+
 // Days stacked vertically from the focused day, `weekCount` weeks long; scrolling the sentinel
 // into view asks for more. Rows can be renamed in place, reordered within a day, dragged to
-// another day, or dragged in from the unscheduled panel alongside.
+// another day, or dragged in from the unscheduled panel alongside. Each day ends in an add box,
+// and Enter after a rename opens one right below that row.
 function WeekTodosView({
   focusDate, weekCount, tasks, unscheduledTasks, lists,
-  onToggle, onOpen, onOpenUnscheduled, onLoadMore, onRename, onArrange,
+  onToggle, onOpen, onOpenUnscheduled, onLoadMore, onRename, onArrange, onCreate,
 }) {
   const sentinelRef = useRef(null);
   const [dropAt, setDropAt] = useState(null); // { dayKey, index } while dragging over a day
   // An arrangement in flight, shown until its save settles: { item, dayKey, ids }.
   const [pending, setPending] = useState(null);
+  const [draft, setDraft] = useState(null); // { dayKey, afterId }: the add box below a renamed row
+  const latestTasks = useRef(tasks);
+  const queue = useRef(Promise.resolve());
+  const chain = useRef(new Map()); // sourceId → the to-do added right below it
   const start = startOfDay(focusDate);
   const days = Array.from({ length: weekCount * 7 }, (_, i) => addDays(start, i));
 
@@ -55,13 +66,45 @@ function WeekTodosView({
     observer.observe(sentinelRef.current);
     return () => observer.disconnect();
   }, [onLoadMore]);
+  useEffect(() => { latestTasks.current = tasks; }, [tasks]);
 
   function todosFor(day) {
     const dayKey = day.toDateString();
-    let todos = tasks.filter((t) => t.origin === 'task' && isTaskOnDay(t, day) && t.id !== pending?.item.id);
-    if (pending?.dayKey !== dayKey) return sortDay(todos, (t) => t.position);
-    todos = [...todos, pending.item];
-    return sortDay(todos, (t) => pending.ids.indexOf(t.id));
+    if (pending?.dayKey !== dayKey) return dayTodos(tasks, day);
+    const todos = tasks.filter((t) => t.origin === 'task' && isTaskOnDay(t, day) && t.id !== pending.item.id);
+    return sortDay([...todos, pending.item], (t) => pending.ids.indexOf(t.id));
+  }
+
+  const resolveAfter = (id) => (chain.current.has(id) ? resolveAfter(chain.current.get(id)) : id);
+
+  // Creates run one at a time, each placed after the row it was typed below (or at the day's end),
+  // reading the day's order only once the earlier ones have landed so quick Enters keep their order.
+  function addTodo(day, title, afterId = null) {
+    const step = queue.current.then(async () => {
+      const id = await onCreate(day, title);
+      const ids = dayTodos(latestTasks.current, day).map((t) => t.sourceId).filter((x) => x !== id);
+      const after = afterId && resolveAfter(afterId);
+      ids.splice(ids.includes(after) ? ids.indexOf(after) + 1 : ids.length, 0, id);
+      if (after) chain.current.set(after, id);
+      const item = { origin: 'task', sourceId: id };
+      await onArrange(item, day, ids.map((sourceId) => ({ origin: 'task', sourceId })), false);
+    });
+    queue.current = step.catch(() => {});
+    return step;
+  }
+
+  // The draft box sits below the newest to-do typed into it that has shown up so far.
+  function draftAnchor(dayKey, todos) {
+    if (draft?.dayKey !== dayKey) return null;
+    const shown = new Set(todos.map((t) => t.sourceId));
+    let at = draft.afterId;
+    while (shown.has(chain.current.get(at))) at = chain.current.get(at);
+    return at;
+  }
+
+  function openDraft(dayKey, task) {
+    chain.current.clear();
+    setDraft({ dayKey, afterId: task.sourceId });
   }
 
   async function handleDrop(e, day, current) {
@@ -93,6 +136,7 @@ function WeekTodosView({
           const dayKey = day.toDateString();
           const todos = todosFor(day);
           const lineAt = dropAt?.dayKey === dayKey ? dropAt.index : null;
+          const anchor = draftAnchor(dayKey, todos);
           return (
             <section
               key={dayKey}
@@ -108,22 +152,32 @@ function WeekTodosView({
               onDrop={(e) => handleDrop(e, day, todos)}
             >
               <h3 className="week-todos__head">{formatDayShort(day)}</h3>
-              {todos.length === 0 && lineAt == null && <p className="week-todos__empty">—</p>}
-              {todos.map((t, i) => (
-                <div key={t.id}>
-                  {lineAt === i && <div className="week-todos__drop-line" />}
-                  <TaskRow
-                    task={t}
-                    lists={lists}
-                    onToggle={onToggle}
-                    onClick={onOpen}
-                    onRename={onRename}
-                    draggable
-                    plain
+              {!onCreate && todos.length === 0 && lineAt == null && <p className="week-todos__empty">—</p>}
+              {/* Flat keyed siblings, so the add box stays mounted (and focused) as rows land above it. */}
+              {todos.flatMap((t, i) => [
+                lineAt === i && <div key="drop-line" className="week-todos__drop-line" />,
+                <TaskRow
+                  key={t.id}
+                  task={t}
+                  lists={lists}
+                  onToggle={onToggle}
+                  onClick={onOpen}
+                  onRename={onRename}
+                  onRenameEnter={onCreate && ((task) => openDraft(dayKey, task))}
+                  draggable
+                  plain
+                />,
+                anchor === t.sourceId && (
+                  <TodoQuickAdd
+                    key="draft"
+                    autoFocus
+                    onSubmit={(title) => addTodo(day, title, draft.afterId)}
+                    onCancel={() => setDraft(null)}
                   />
-                </div>
-              ))}
+                ),
+              ])}
               {lineAt === todos.length && <div className="week-todos__drop-line" />}
+              {onCreate && <TodoQuickAdd onSubmit={(title) => addTodo(day, title)} />}
             </section>
           );
         })}
