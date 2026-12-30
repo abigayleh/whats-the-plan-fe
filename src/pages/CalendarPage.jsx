@@ -368,7 +368,7 @@ function CalendarPage() {
   else if (view === 'week') label = formatWeekRange(getWeekDays(focusDate));
   else label = formatFullDate(focusDate);
 
-  // Week Calendar mode shows the tray below the grid; Todos mode always has its own side panel.
+  // Week Calendar mode shows the tray beside the grid; Todos mode always has its own side panel.
   // Day view has its own "Unscheduled" section inside DayTodoPanel (also gated on showUnscheduledTray).
   const showUnscheduledTrayPanel = showUnscheduledTray && view === 'week' && !isTodoList;
 
@@ -490,7 +490,7 @@ function CalendarPage() {
         )}
         {view === 'week' && (
           isTodoList ? weekTodosView : (
-            <>
+            <div className={showUnscheduledTrayPanel ? 'calendar-side-split' : undefined}>
               <CalendarWeekly
                 focusDate={focusDate}
                 tasks={baseVisibleItems}
@@ -502,7 +502,7 @@ function CalendarPage() {
                 onPushToTomorrow={handleChipPushToTomorrow}
               />
               {showUnscheduledTrayPanel && unscheduledPanel}
-            </>
+            </div>
           )
         )}
         {view === 'day' && (

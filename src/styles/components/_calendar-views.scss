@@ -5,6 +5,7 @@
 // Monthly grid
 .calendar-month {
   @include card;
+  padding: $spacing-md;
 
   &__weekdays {
     display: grid;
@@ -29,7 +30,7 @@
     @include flex-center;
     flex-direction: column;
     gap: 0.25rem;
-    aspect-ratio: 1;
+    height: 3.5rem;
     border: none;
     border-radius: $radius-sm;
     background: transparent;
@@ -361,6 +362,12 @@ $timeline-allday-height: 2.75rem;
     padding: $spacing-sm;
   }
 
+  // Phone columns are narrow, so square cells stay compact there.
+  .calendar-month__day {
+    height: auto;
+    aspect-ratio: 1;
+  }
+
   .month-day-panel {
     margin-top: $spacing-md;
 
@@ -412,11 +419,6 @@ $timeline-allday-height: 2.75rem;
 
 // Todos mode: days stacked vertically (endless scroll) with unscheduled to-dos alongside.
 .week-todos {
-  display: grid;
-  grid-template-columns: 1fr 20rem;
-  align-items: start;
-  gap: $spacing-md;
-
   &__days {
     @include card;
     padding: 0;
@@ -449,18 +451,26 @@ $timeline-allday-height: 2.75rem;
     color: $color-text-muted;
   }
 
+  .task-row__title {
+    white-space: normal;
+  }
+}
+
+// Week view main column (grid or Todos list) with the unscheduled panel stuck alongside.
+.calendar-side-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  align-items: start;
+  gap: $spacing-md;
+
   .unscheduled-panel {
     position: sticky;
     top: $spacing-md;
   }
 
-  .task-row__title {
-    white-space: normal;
-  }
-
-  // The list never ends, so the unscheduled panel goes first on a phone where it'd be unreachable below.
+  // On a phone the panel goes first: below an endless list or a tall grid it'd be unreachable.
   @include respond-below(tablet) {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
 
     .unscheduled-panel {
       position: static;

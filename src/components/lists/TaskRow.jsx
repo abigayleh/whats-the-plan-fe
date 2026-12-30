@@ -108,6 +108,12 @@ function TaskRow({
             {task.assignedTo && <span className="task-row__assignee">{task.assignedTo}</span>}
           </span>
         )}
+        {/* Plain rows (the week Todos list) sit under a day heading, so only the time is news. */}
+        {plain && timed && (
+          <span className="task-row__meta">
+            <span className="task-row__due">{formatTime(task.scheduledStart)}</span>
+          </span>
+        )}
       </span>
       {!plain && <TaskActionButtons task={task} lists={lists} />}
     </div>

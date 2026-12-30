@@ -39,7 +39,7 @@ function WeekTodosView({
   }, [onLoadMore]);
 
   return (
-    <div className="week-todos">
+    <div className="week-todos calendar-side-split">
       <div className="week-todos__days">
         {days.map((day) => {
           const todos = todosForDay(tasks, day);

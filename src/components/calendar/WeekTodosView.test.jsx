@@ -3,7 +3,7 @@ import {
 } from 'vitest';
 import { render, screen } from '../../test/utils';
 import WeekTodosView from './WeekTodosView';
-import { formatDayShort } from '../../utils/date';
+import { formatDayShort, formatTime } from '../../utils/date';
 import useAppData from '../../hooks/useAppData';
 
 vi.mock('../../hooks/useAppData', () => ({ default: vi.fn() }));
@@ -41,6 +41,16 @@ describe('WeekTodosView', () => {
     renderView({ tasks });
     const day = screen.getByText(formatDayShort(new Date(2026, 6, 15))).closest('section');
     expect(day).toHaveTextContent('Wednesday task');
+  });
+
+  it('shows the time of a timed to-do', () => {
+    const start = new Date(2026, 6, 15, 15, 0);
+    const tasks = [{
+      id: 't2', title: 'Haircut', status: 'todo', colorKey: 'teal', origin: 'task',
+      scheduledStart: start, scheduledEnd: new Date(2026, 6, 15, 16, 0),
+    }];
+    renderView({ tasks });
+    expect(screen.getByText('Haircut').closest('.task-row')).toHaveTextContent(formatTime(start));
   });
 
   it('stacks every day across weekCount weeks, starting at the focused week', () => {
