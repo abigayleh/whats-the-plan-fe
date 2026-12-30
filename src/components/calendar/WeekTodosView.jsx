@@ -26,7 +26,7 @@ function sortDay(todos, rank) {
 
 // Index a drop at clientY lands on: before the first row whose middle is below the pointer.
 function dropIndexAt(section, clientY) {
-  const rows = [...section.querySelectorAll('.task-row')];
+  const rows = [...section.querySelectorAll('.task-row:not(.task-row--draft)')];
   const i = rows.findIndex((row) => {
     const { top, height } = row.getBoundingClientRect();
     return clientY < top + height / 2;
@@ -170,6 +170,7 @@ function WeekTodosView({
                 anchor === t.sourceId && (
                   <TodoQuickAdd
                     key="draft"
+                    asRow
                     autoFocus
                     onSubmit={(title) => addTodo(day, title, draft.afterId)}
                     onCancel={() => setDraft(null)}

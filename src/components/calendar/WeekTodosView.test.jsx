@@ -174,8 +174,10 @@ describe('WeekTodosView', () => {
       renderView({ tasks: [task('a', 'Alpha', 0), task('b', 'Bravo', 1)], onCreate, onArrange });
       await userEvent.click(screen.getByText('Alpha'));
       await userEvent.keyboard('{Enter}');
-      const draft = screen.getByText('Alpha').closest('.task-row').nextElementSibling;
-      expect(draft).toHaveClass('quick-add-input');
+      const row = screen.getByText('Alpha').closest('.task-row').nextElementSibling;
+      expect(row).toHaveClass('task-row--draft');
+      expect(row.querySelector('.task-row__check')).not.toBeNull();
+      const draft = row.querySelector('.quick-add-input');
       expect(draft).toHaveFocus();
       await userEvent.type(draft, 'Between{Enter}');
       await waitFor(() => expect(onArrange).toHaveBeenCalled());
@@ -224,7 +226,7 @@ describe('WeekTodosView', () => {
       await userEvent.keyboard('One{Enter}Two{Enter}');
       await waitFor(() => expect(onArrange).toHaveBeenCalledTimes(2));
       expect(order(onArrange, 1)).toEqual(['a', 'new1', 'new2', 'b']);
-      expect(screen.getByText('new2').closest('.task-row').nextElementSibling).toHaveFocus();
+      expect(screen.getByText('new2').closest('.task-row').nextElementSibling.querySelector('input')).toHaveFocus();
     });
   });
 });

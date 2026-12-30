@@ -2,7 +2,10 @@ import { useRef, useState } from 'react';
 
 // "Add a to-do…" field. Enter submits and clears it for the next one; leaving with text submits
 // too, while Escape or leaving it empty cancels. A failed save puts the typed title back.
-function TodoQuickAdd({ onSubmit, onCancel, autoFocus = false }) {
+// `asRow` dresses it as a to-do row, empty checkbox and all, for adding between rows.
+function TodoQuickAdd({
+  onSubmit, onCancel, autoFocus = false, asRow = false,
+}) {
   const [value, setValue] = useState('');
   const cancelled = useRef(false);
 
@@ -12,7 +15,7 @@ function TodoQuickAdd({ onSubmit, onCancel, autoFocus = false }) {
     if (title) onSubmit(title).catch(() => setValue((v) => v || title));
   }
 
-  return (
+  const input = (
     <input
       type="text"
       className="quick-add-input"
@@ -39,6 +42,13 @@ function TodoQuickAdd({ onSubmit, onCancel, autoFocus = false }) {
         }
       }}
     />
+  );
+  if (!asRow) return input;
+  return (
+    <div className="task-row task-row--draft">
+      <span className="task-row__check" aria-hidden="true" />
+      {input}
+    </div>
   );
 }
 

@@ -294,6 +294,12 @@
     border-top: none;
   }
 
+  // The not-yet-saved to-do being typed between rows (week Todos list).
+  &--draft,
+  &--draft &__check {
+    cursor: default;
+  }
+
   &__check {
     @include flex-center;
     flex-shrink: 0;
