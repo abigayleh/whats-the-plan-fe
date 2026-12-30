@@ -1,5 +1,6 @@
 import useAppData from './useAppData';
 import * as eventsApi from '../api/events';
+import * as tasksApi from '../api/tasks';
 import { toBeItem, adaptItem } from '../api/adapters';
 import { isTaskTimed } from '../utils/tasks';
 import { startOfDay } from '../utils/date';
@@ -122,7 +123,13 @@ export default function usePlanItems() {
     await updateTask(task.id, { scheduledStart: start, scheduledEnd: new Date(start.getTime() + duration) });
   }
 
+  // Saves a day's to-do order; takes items in display order and writes their real row ids.
+  async function arrangeItems(items) {
+    const ids = items.filter((item) => item.origin === 'task').map((item) => item.sourceId);
+    if (ids.length) await tasksApi.order(ids);
+  }
+
   return {
-    saveItem, deleteItem, skipOccurrence, toggleStatus, moveItem,
+    saveItem, deleteItem, skipOccurrence, toggleStatus, moveItem, arrangeItems,
   };
 }

@@ -5,7 +5,7 @@ import useSocketEvents from './useSocketEvents';
 import { adaptEvent, adaptCalendarTask } from '../api/adapters';
 import { readCache, writeCache } from '../utils/cache';
 
-const EVENTS = ['event:created', 'event:updated', 'event:deleted', 'task:created', 'task:updated', 'task:deleted'];
+const EVENTS = ['event:created', 'event:updated', 'event:deleted', 'task:created', 'task:updated', 'task:deleted', 'tasks:arranged'];
 
 const adaptAll = (events, tasks) => [...events.map(adaptEvent), ...tasks.map(adaptCalendarTask)];
 

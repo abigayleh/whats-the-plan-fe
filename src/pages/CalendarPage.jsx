@@ -41,7 +41,7 @@ function CalendarPage() {
     groups, lists, tasks, currentUser, personalSpace, toggleTask,
   } = useAppData();
   const {
-    saveItem, deleteItem, skipOccurrence, moveItem, toggleStatus,
+    saveItem, deleteItem, skipOccurrence, moveItem, toggleStatus, arrangeItems,
   } = usePlanItems();
   const [view, setView] = useLocalStorageState('calendar-view', 'month');
   const [contentFilterRaw, setContentFilter] = useLocalStorageState('calendar-content-filter', 'calendar');
@@ -309,6 +309,23 @@ function CalendarPage() {
     } catch { /* ignore */ }
   }
 
+  // Todos list drop: move the to-do to `day` first if it came from elsewhere (keeping any time),
+  // then save that day's new order. The view shows the result until this settles.
+  async function handleArrangeTodo(item, day, orderedItems, moving) {
+    try {
+      if (moving) await moveItem(itemById(item.id) ?? item, { day, timed: false });
+      await arrangeItems(orderedItems);
+    } catch { /* ignore */ }
+    await refetch();
+  }
+
+  async function handleRenameTodo(item, title) {
+    try {
+      await saveItem(item, { title });
+    } catch { /* ignore */ }
+    refetch();
+  }
+
   // The modal autosaves per-field and tracks its own created-item state, so it passes back
   // whichever item it's currently backed by (null until first save) rather than us tracking it.
   async function handleItemSubmit(payload, currentItem) {
@@ -402,6 +419,8 @@ function CalendarPage() {
       onOpen={openItem}
       onOpenUnscheduled={openTaskById}
       onLoadMore={loadMoreTodoWeeks}
+      onRename={handleRenameTodo}
+      onArrange={handleArrangeTodo}
     />
   );
 

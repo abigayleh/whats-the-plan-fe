@@ -81,6 +81,8 @@ export function adaptItem(raw, origin) {
     attachments: isEvent ? [] : (raw.attachments || []).map(adaptAttachment),
     location: isEvent ? null : (raw.location ?? null),
     itineraryId: raw.itineraryId ?? null,
+    // The viewer's own within-day order (TaskPlacement); null until they've arranged it.
+    position: raw.position ?? null,
   };
 }
 

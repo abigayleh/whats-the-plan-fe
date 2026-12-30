@@ -9,6 +9,7 @@ import {
 } from '../../utils/tasks';
 import TaskActionButtons from '../tasks/TaskActionButtons';
 import Linkify from '../common/Linkify';
+import TaskTitleInput from './TaskTitleInput';
 import EntityIcon from '../common/EntityIcon';
 
 // What a series row says in place of a date: the day it missed (Overdue), else how it repeats —
@@ -21,7 +22,7 @@ function seriesLabel(task, repeat, anchorDay) {
 }
 
 function TaskRow({
-  task, lists, onToggle, onClick, draggable = false, plain = false, day = null,
+  task, lists, onToggle, onClick, onRename, draggable = false, plain = false, day = null,
 }) {
   // A whole recurring series (list view) has a live recurrenceRule; a single calendar
   // occurrence does not. `day` names the day this row stands for — an Overdue row, or a
@@ -91,7 +92,9 @@ function TaskRow({
       <span className="task-row__body">
         <span className="task-row__title">
           <EntityIcon icon={task.icon} className="task-row__icon" />
-          <Linkify text={task.title} />
+          {onRename
+            ? <TaskTitleInput title={task.title} onRename={(title) => onRename(task, title)} />
+            : <Linkify text={task.title} />}
           {task.recurrenceRule && <RepeatIcon className="task-row__repeat-icon" />}
         </span>
         {!plain && (when || task.assignedTo || subtaskCount > 0) && (
