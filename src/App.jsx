@@ -6,13 +6,17 @@ import AppShell from './components/layout/AppShell';
 import RequireAuth from './components/auth/RequireAuth';
 import AuthProvider from './store/AuthProvider';
 import AppProvider from './store/AppProvider';
+import { getRefreshToken } from './api/client';
 
 // Pages are code-split so each route's JS loads on demand — the login screen
 // no longer downloads the whole authenticated app up front.
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const RegisterPage = lazy(() => import('./pages/RegisterPage'));
 const VerifyPage = lazy(() => import('./pages/VerifyPage'));
-const CalendarPage = lazy(() => import('./pages/CalendarPage'));
+const loadCalendar = () => import('./pages/CalendarPage');
+const CalendarPage = lazy(loadCalendar);
+// A returning user lands on the calendar, so fetch its code while the session restores.
+if (getRefreshToken()) loadCalendar();
 const ListsPage = lazy(() => import('./pages/ListsPage'));
 const PagesPage = lazy(() => import('./pages/PagesPage'));
 const PageEditor = lazy(() => import('./components/pages/PageEditor'));
