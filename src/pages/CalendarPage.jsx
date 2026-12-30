@@ -25,7 +25,7 @@ import {
   isItemRecurring, isTaskOnDay, isTaskTimed, isTaskOverdue,
 } from '../utils/tasks';
 import {
-  addDays, addMonths, startOfDay, startOfWeek, getMonthGrid, getWeekDays,
+  addDays, addMonths, startOfDay, getMonthGrid, getWeekDays,
   formatDateShort, formatFullDate, formatMonthYear, formatWeekRange,
 } from '../utils/date';
 import useDocumentTitle from '../hooks/useDocumentTitle';
@@ -52,7 +52,7 @@ function CalendarPage() {
   // Deliberately not persisted: opening the calendar always lands on today, whatever day was
   // last browsed. Only the view mode is remembered.
   const [focusDate, setFocusDate] = useState(() => new Date());
-  // Todos mode lists this many weeks from the focused week, growing as the list scrolls.
+  // Todos mode lists this many weeks from the focused day, growing as the list scrolls.
   const [todoWeeks, setTodoWeeks] = useState(TODO_WEEKS_PER_LOAD);
   const [hiddenGroupIds, setHiddenGroupIds] = useLocalStorageSet('calendar-hidden-groups');
   const [hiddenListIds, setHiddenListIds] = useLocalStorageSet('calendar-hidden-lists');
@@ -75,7 +75,7 @@ function CalendarPage() {
 
   const range = useMemo(() => {
     let days;
-    if (isTodoList) days = [startOfWeek(focusDate), addDays(startOfWeek(focusDate), todoWeeks * 7 - 1)];
+    if (isTodoList) days = [focusDate, addDays(focusDate, todoWeeks * 7 - 1)];
     else if (view === 'month') days = getMonthGrid(focusDate);
     else if (view === 'week') days = getWeekDays(focusDate);
     else days = [focusDate];
@@ -380,7 +380,7 @@ function CalendarPage() {
   }
 
   let label;
-  if (isTodoList) label = `From ${formatDateShort(startOfWeek(focusDate))}`;
+  if (isTodoList) label = `From ${formatDateShort(focusDate)}`;
   else if (view === 'month') label = formatMonthYear(focusDate);
   else if (view === 'week') label = formatWeekRange(getWeekDays(focusDate));
   else label = formatFullDate(focusDate);

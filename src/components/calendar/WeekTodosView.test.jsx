@@ -57,11 +57,12 @@ describe('WeekTodosView', () => {
     expect(screen.getByText('Haircut').closest('.task-row')).toHaveTextContent(formatTime(start));
   });
 
-  it('stacks every day across weekCount weeks, starting at the focused week', () => {
+  it('stacks every day across weekCount weeks, starting at the focused day', () => {
     renderView({ weekCount: 2 });
     expect(document.querySelectorAll('.week-todos__day')).toHaveLength(14);
-    expect(screen.getByText(formatDayShort(new Date(2026, 6, 12)))).toBeInTheDocument();
-    expect(screen.getByText(formatDayShort(new Date(2026, 6, 25)))).toBeInTheDocument();
+    expect(screen.queryByText(formatDayShort(new Date(2026, 6, 14)))).not.toBeInTheDocument();
+    expect(screen.getByText(formatDayShort(new Date(2026, 6, 15)))).toBeInTheDocument();
+    expect(screen.getByText(formatDayShort(new Date(2026, 6, 28)))).toBeInTheDocument();
   });
 
   it('always shows the unscheduled panel, even when empty', () => {
@@ -92,6 +93,15 @@ describe('WeekTodosView', () => {
       });
       const titles = [...document.querySelectorAll('.week-todos__day .task-row__title-text')].map((el) => el.textContent);
       expect(titles).toEqual(['Charlie', 'Bravo', 'Alpha']);
+    });
+
+    it('lets a saved order put an untimed to-do above a timed one', () => {
+      const timed = task('t', 'Timed', {
+        dueDate: null, scheduledStart: new Date(2026, 6, 15, 9), scheduledEnd: new Date(2026, 6, 15, 10), position: 1,
+      });
+      renderView({ tasks: [timed, task('a', 'Alpha', { position: 0 })] });
+      const titles = [...document.querySelectorAll('.week-todos__day .task-row__title-text')].map((el) => el.textContent);
+      expect(titles).toEqual(['Alpha', 'Timed']);
     });
 
     it('reorders within a day without moving it', async () => {

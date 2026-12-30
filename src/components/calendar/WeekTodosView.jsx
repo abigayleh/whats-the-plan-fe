@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  addDays, formatDayShort, isSameDay, isToday, startOfWeek,
+  addDays, formatDayShort, isSameDay, isToday, startOfDay,
 } from '../../utils/date';
 import { getTaskDay, isTaskOnDay, isTaskTimed } from '../../utils/tasks';
 import TaskRow from '../lists/TaskRow';
@@ -8,14 +8,18 @@ import UnscheduledPanel from './UnscheduledPanel';
 
 const minutesOf = (d) => d.getHours() * 60 + d.getMinutes();
 
-// Timed to-dos first, by time of day; the rest by the viewer's saved order (`rank`), unplaced last.
+// The viewer's saved order (`rank`) wins, timed or not. Unplaced to-dos follow: timed ones
+// by time of day, then the rest.
 function sortDay(todos, rank) {
+  const placed = (t) => rank(t) != null && rank(t) !== -1;
   return [...todos].sort((a, b) => {
+    if (placed(a) && placed(b)) return rank(a) - rank(b);
+    if (placed(a) !== placed(b)) return placed(a) ? -1 : 1;
     const at = isTaskTimed(a);
     const bt = isTaskTimed(b);
     if (at && bt) return minutesOf(a.scheduledStart) - minutesOf(b.scheduledStart);
     if (at !== bt) return at ? -1 : 1;
-    return (rank(a) ?? Infinity) - (rank(b) ?? Infinity);
+    return 0;
   });
 }
 
@@ -29,7 +33,7 @@ function dropIndexAt(section, clientY) {
   return i === -1 ? rows.length : i;
 }
 
-// Days stacked vertically from the focused week, `weekCount` weeks long; scrolling the sentinel
+// Days stacked vertically from the focused day, `weekCount` weeks long; scrolling the sentinel
 // into view asks for more. Rows can be renamed in place, reordered within a day, dragged to
 // another day, or dragged in from the unscheduled panel alongside.
 function WeekTodosView({
@@ -40,7 +44,7 @@ function WeekTodosView({
   const [dropAt, setDropAt] = useState(null); // { dayKey, index } while dragging over a day
   // An arrangement in flight, shown until its save settles: { item, dayKey, ids }.
   const [pending, setPending] = useState(null);
-  const start = startOfWeek(focusDate);
+  const start = startOfDay(focusDate);
   const days = Array.from({ length: weekCount * 7 }, (_, i) => addDays(start, i));
 
   useEffect(() => {
