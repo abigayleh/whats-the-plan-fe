@@ -44,7 +44,7 @@ describe('WeekTodosView', () => {
     }];
     renderView({ tasks });
     const day = screen.getByText(formatDayShort(new Date(2026, 6, 15))).closest('section');
-    expect(day).toContainElement(screen.getByDisplayValue('Wednesday task'));
+    expect(day).toContainElement(screen.getByText('Wednesday task'));
   });
 
   it('shows the time of a timed to-do', () => {
@@ -54,7 +54,7 @@ describe('WeekTodosView', () => {
       scheduledStart: start, scheduledEnd: new Date(2026, 6, 15, 16, 0),
     }];
     renderView({ tasks });
-    expect(screen.getByDisplayValue('Haircut').closest('.task-row')).toHaveTextContent(formatTime(start));
+    expect(screen.getByText('Haircut').closest('.task-row')).toHaveTextContent(formatTime(start));
   });
 
   it('stacks every day across weekCount weeks, starting at the focused week', () => {
@@ -90,7 +90,7 @@ describe('WeekTodosView', () => {
       renderView({
         tasks: [task('a', 'Alpha'), task('b', 'Bravo', { position: 1 }), task('c', 'Charlie', { position: 0 })],
       });
-      const titles = [...document.querySelectorAll('.week-todos__day input')].map((i) => i.value);
+      const titles = [...document.querySelectorAll('.week-todos__day .task-row__title-text')].map((el) => el.textContent);
       expect(titles).toEqual(['Charlie', 'Bravo', 'Alpha']);
     });
 
@@ -98,7 +98,7 @@ describe('WeekTodosView', () => {
       const onArrange = vi.fn().mockResolvedValue();
       renderView({ tasks: [task('a', 'Alpha', { position: 0 }), task('b', 'Bravo', { position: 1 })], onArrange });
       // jsdom rows have no size, so a drop always lands at the end of the day.
-      drop(screen.getByDisplayValue('Alpha'), 'a');
+      drop(screen.getByText('Alpha'), 'a');
       await waitFor(() => expect(onArrange).toHaveBeenCalled());
       const [item, , ordered, moving] = onArrange.mock.calls[0];
       expect(item.id).toBe('a');
@@ -110,7 +110,7 @@ describe('WeekTodosView', () => {
       const onArrange = vi.fn().mockResolvedValue();
       const someday = { ...task('u', 'Someday'), dueDate: null };
       renderView({ tasks: [task('a', 'Alpha')], unscheduledTasks: [someday], onArrange });
-      drop(screen.getByDisplayValue('Alpha'), 'u');
+      drop(screen.getByText('Alpha'), 'u');
       await waitFor(() => expect(onArrange).toHaveBeenCalled());
       expect(onArrange.mock.calls[0][3]).toBe(true);
     });
@@ -119,7 +119,7 @@ describe('WeekTodosView', () => {
       const onArrange = vi.fn().mockResolvedValue();
       const repeat = task('r', 'Repeats', { dueDate: new Date(2026, 6, 16), isRecurring: true });
       renderView({ tasks: [task('a', 'Alpha'), repeat], onArrange });
-      drop(screen.getByDisplayValue('Alpha'), 'r');
+      drop(screen.getByText('Alpha'), 'r');
       expect(onArrange).not.toHaveBeenCalled();
     });
   });
