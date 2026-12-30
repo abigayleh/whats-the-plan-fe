@@ -6,23 +6,37 @@ import {
   setTokens, clearTokens, getRefreshToken, setOnAuthFailure, ensureFreshToken, REFRESH_KEY,
 } from '../api/client';
 import { socket, connectSocket, disconnectSocket } from '../socket/socketClient';
+import { readCache, writeCache, clearCache } from '../utils/cache';
 
 // eslint-disable-next-line react-refresh/only-export-components
 export const AuthContext = createContext(null);
 
 export default function AuthProvider({ children }) {
-  const [user, setUser] = useState(null);
-  const [status, setStatus] = useState('loading'); // loading | authed | anon
+  // A returning user is shown from cache at once; the restore below confirms it in the background.
+  const [cachedUser] = useState(() => (getRefreshToken() ? readCache('user') : null));
+  const [user, setUser] = useState(cachedUser);
+  const [status, setStatus] = useState(cachedUser ? 'authed' : 'loading'); // loading | authed | anon
 
-  const applyAuth = useCallback((data) => {
-    setTokens(data);
-    setUser(data.user);
+  useEffect(() => {
+    if (status === 'authed' && user) writeCache('user', user);
+  }, [status, user]);
+
+  const startSession = useCallback((me) => {
+    setUser(me);
     setStatus('authed');
     connectSocket();
   }, []);
 
+  // A fresh sign-in may be someone else, so nothing cached from before carries over.
+  const applyAuth = useCallback((data) => {
+    clearCache();
+    setTokens(data);
+    startSession(data.user);
+  }, [startSession]);
+
   const dropSession = useCallback(() => {
     disconnectSocket();
+    clearCache();
     setUser(null);
     setStatus('anon');
   }, []);
@@ -43,33 +57,22 @@ export default function AuthProvider({ children }) {
   }, []);
 
   // Restore the session on load: a stored refresh token mints a fresh access token via /me.
+  // The client retries a cold backend's transient failures; a rejected token clears itself.
   useEffect(() => {
     let active = true;
     setOnAuthFailure(() => { if (active) dropSession(); });
     (async () => {
       if (!getRefreshToken()) { setStatus('anon'); return; }
-      // A backend that's cold after a long idle can make the first request(s) time out. Only a
-      // rejected refresh token (which clears it) really means logged-out — retry through the
-      // transient failures so a slow wake-up doesn't drop an otherwise-valid session.
-      for (let attempt = 0; attempt < 4; attempt += 1) {
-        try {
-          const { user: me } = await authApi.me();
-          if (!active) return;
-          setUser(me);
-          setStatus('authed');
-          connectSocket();
-          return;
-        } catch {
-          if (!active) return;
-          if (!getRefreshToken()) { setStatus('anon'); return; } // token rejected — truly logged out
-          await new Promise((resolve) => { setTimeout(resolve, 2000); });
-        }
+      try {
+        const { user: me } = await authApi.me();
+        if (active) startSession(me);
+      } catch {
+        // Gave up for now; a still-stored refresh token (and cache) lets the next load recover.
+        if (active) { setUser(null); setStatus('anon'); }
       }
-      // Gave up for now, but the refresh token is preserved so the next load can recover.
-      if (active) setStatus('anon');
     })();
     return () => { active = false; };
-  }, [dropSession]);
+  }, [dropSession, startSession]);
 
   // Tabs share one refresh token, so keep them in step: signing out in one tab signs the rest
   // out, and signing in revives a tab that had dropped to anon rather than stranding it.
@@ -80,14 +83,12 @@ export default function AuthProvider({ children }) {
       if (status !== 'anon') return; // already signed in, or the initial restore has it covered
       try {
         const { user: me } = await authApi.me();
-        setUser(me);
-        setStatus('authed');
-        connectSocket();
+        startSession(me);
       } catch { /* leave this tab anon; a reload can still recover it */ }
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
-  }, [status, dropSession]);
+  }, [status, dropSession, startSession]);
 
   // Recover the realtime socket after idle. Browsers drop the connection when the tab sleeps,
   // and socket.io's own reconnect sends the now-expired token, which the server rejects. It

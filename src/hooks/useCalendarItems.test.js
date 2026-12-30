@@ -39,6 +39,17 @@ describe('useCalendarItems', () => {
     expect(result.current.items.map((i) => i.origin)).toEqual(['event', 'task']);
   });
 
+  it('draws the cached copy of the same range before the fetch lands', async () => {
+    localStorage.setItem('wtp_refresh', 'r1');
+    const { result: first } = renderHook(() => useCalendarItems(START, END));
+    await waitFor(() => expect(first.current.items).toHaveLength(2));
+    eventsApi.list.mockReturnValue(new Promise(() => {}));
+    const { result } = renderHook(() => useCalendarItems(START, END));
+    expect(result.current.items).toHaveLength(2);
+    const { result: other } = renderHook(() => useCalendarItems(END, '2026-02-28T00:00:00Z'));
+    expect(other.current.items).toHaveLength(0);
+  });
+
   it('does not fetch when the range is incomplete', () => {
     renderHook(() => useCalendarItems(null, END));
     expect(eventsApi.list).not.toHaveBeenCalled();

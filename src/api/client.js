@@ -51,36 +51,54 @@ function rawFetch(path, { method = 'GET', body, auth = true } = {}) {
   return fetchWithTimeout(BASE + path, { method, headers, body: payload });
 }
 
-// Refresh the access token once; concurrent callers share a single in-flight request.
+// A cold backend (asleep after idle) can take most of a minute to wake, so a transient refresh
+// failure is retried before giving up; everything waiting on the token waits on this one loop.
+const REFRESH_ATTEMPTS = 4;
+const RETRY_DELAY_MS = 2000;
+
+// Marks a failure that retrying can't fix, so the loop stops at once.
+const finalError = (message) => Object.assign(new Error(message), { final: true });
+
 // Only a real server rejection (401, or no token to begin with) clears the session — a
-// network error or timeout (e.g. a cold-starting backend after a long idle) is transient, so
-// the refresh token is kept and a retry/reload can still restore the session.
+// network error, timeout or 5xx is transient, so the refresh token is kept.
+async function refreshOnce() {
+  const rt = getRefreshToken();
+  if (!rt) {
+    clearTokens();
+    if (onAuthFailure) onAuthFailure();
+    throw finalError('No refresh token');
+  }
+  const res = await fetchWithTimeout(BASE + '/api/auth/refresh', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refreshToken: rt }),
+  });
+  if (res.status === 401) {
+    // Another tab may have signed in while this request was in flight, replacing the token
+    // we just sent. Don't tear down a session that's since been renewed elsewhere.
+    if (getRefreshToken() !== rt) throw finalError('Refresh token superseded');
+    clearTokens();
+    if (onAuthFailure) onAuthFailure();
+    throw finalError('Refresh token rejected');
+  }
+  if (!res.ok) throw new Error('Refresh failed');
+  const data = await res.json();
+  setTokens(data);
+  return data.accessToken;
+}
+
+// Concurrent callers share a single in-flight refresh (including its retries).
 function refreshTokens() {
   if (!refreshing) {
     refreshing = (async () => {
-      const rt = getRefreshToken();
-      if (!rt) {
-        clearTokens();
-        if (onAuthFailure) onAuthFailure();
-        throw new Error('No refresh token');
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          return await refreshOnce();
+        } catch (err) {
+          if (err.final || attempt >= REFRESH_ATTEMPTS) throw err;
+          await new Promise((resolve) => { setTimeout(resolve, RETRY_DELAY_MS); });
+        }
       }
-      const res = await fetchWithTimeout(BASE + '/api/auth/refresh', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refreshToken: rt }),
-      });
-      if (res.status === 401) {
-        // Another tab may have signed in while this request was in flight, replacing the token
-        // we just sent. Don't tear down a session that's since been renewed elsewhere.
-        if (getRefreshToken() !== rt) throw new Error('Refresh token superseded');
-        clearTokens();
-        if (onAuthFailure) onAuthFailure();
-        throw new Error('Refresh token rejected');
-      }
-      if (!res.ok) throw new Error('Refresh failed'); // 5xx etc. — transient, keep the token
-      const data = await res.json();
-      setTokens(data);
-      return data.accessToken;
     })().finally(() => { refreshing = null; });
   }
   return refreshing;

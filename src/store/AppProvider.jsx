@@ -16,6 +16,7 @@ import {
 } from '../utils/tasks';
 import { isSameDay, noonOf } from '../utils/date';
 import { captureError } from '../utils/sentry';
+import { readCache, writeCache } from '../utils/cache';
 
 // Read-only views over tasks the user can already see, so they're derived here
 // rather than fetched — no second source of truth to keep in sync.
@@ -44,10 +45,16 @@ const LIST_EVENTS = [
 function AppProvider({ children }) {
   const { user: authUser } = useAuth();
   const [currentUser, setCurrentUser] = useState({ id: null, name: '', email: '' });
+  const userId = authUser?.id;
   const [personalSpace, setPersonalSpace] = useState(DEFAULT_PERSONAL_SPACE);
-  const [groups, setGroups] = useState([]);
-  const [lists, setLists] = useState([]);
-  const [tasks, setTasks] = useState([]);
+  // A returning user starts from the last load's responses; the fetches below replace them.
+  const [cached] = useState(() => ({
+    groups: (authUser && readCache('groups')) || [],
+    ...((authUser && readCache('lists')) || { lists: [], tasks: [] }),
+  }));
+  const [groups, setGroups] = useState(() => cached.groups.map(adaptGroup));
+  const [lists, setLists] = useState(() => cached.lists.map(adaptList));
+  const [tasks, setTasks] = useState(() => cached.tasks.map(adaptTask));
   // Bumped once whenever a completion empties out today's assigned to-dos, so Confetti
   // (mounted once in AppShell) can react to the change without a dedicated provider.
   const [confettiKey, setConfettiKey] = useState(0);
@@ -58,7 +65,9 @@ function AppProvider({ children }) {
 
   const refreshGroups = useCallback(async () => {
     try {
-      setGroups((await groupsApi.list()).map(adaptGroup));
+      const raw = await groupsApi.list();
+      writeCache('groups', raw);
+      setGroups(raw.map(adaptGroup));
     } catch (err) {
       // The UI keeps the last known list; Sentry gets the error, since a socket-driven
       // refresh fails outside render where no error boundary can see it.
@@ -66,11 +75,12 @@ function AppProvider({ children }) {
     }
   }, []);
 
-  // Load groups on login, and drop them on logout.
+  // Load groups on login, and drop them on logout. Keyed on the id: the background session
+  // confirm hands back a new user object for the same person, which needs no reload.
   useEffect(() => {
-    if (authUser) refreshGroups();
+    if (userId) refreshGroups();
     else setGroups([]);
-  }, [authUser, refreshGroups]);
+  }, [userId, refreshGroups]);
   useSocketEvents(GROUP_EVENTS, authUser ? refreshGroups : null);
 
   // There's no all-tasks endpoint, so tasks are gathered per visible list. Every mutation
@@ -86,7 +96,8 @@ function AppProvider({ children }) {
     const ticket = latestRefresh.current + 1;
     latestRefresh.current = ticket;
     try {
-      const adapted = (await listsApi.list()).map(adaptList);
+      const rawLists = await listsApi.list();
+      const adapted = rawLists.map(adaptList);
       if (ticket !== latestRefresh.current) return;
       const hasPersonalList = adapted.some((l) => l.groupId === null && !l.isSystem);
       if (!hasPersonalList && !defaultListCreated.current) {
@@ -98,6 +109,7 @@ function AppProvider({ children }) {
       setLists(adapted);
       const perList = await Promise.all(adapted.map((l) => listsApi.tasks(l.id).catch(() => [])));
       if (ticket !== latestRefresh.current) return;
+      writeCache('lists', { lists: rawLists, tasks: perList.flat() });
       setTasks(perList.flat().map(adaptTask));
     } catch (err) {
       // Same as refreshGroups: swallowed for the UI, reported to Sentry.
@@ -106,13 +118,13 @@ function AppProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    if (authUser) {
+    if (userId) {
       refreshLists();
       return;
     }
     setLists([]);
     setTasks([]);
-  }, [authUser, refreshLists]);
+  }, [userId, refreshLists]);
   useSocketEvents(LIST_EVENTS, authUser ? refreshLists : null);
 
   // A task's list is the only place its scope lives, so mutations look it up here.

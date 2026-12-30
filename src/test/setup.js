@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach } from 'vitest';
+import { clearCache } from '../utils/cache';
 
 // jsdom does no layout, so it ships no Range measurement — which ProseMirror calls
 // whenever it maps a document position back to screen coordinates.
@@ -16,7 +17,8 @@ window.matchMedia = window.matchMedia || (() => ({
   matches: false, addEventListener: () => {}, removeEventListener: () => {},
 }));
 
-// Unmount and clear the DOM between tests so they stay isolated.
+// Unmount and clear the DOM (and the data cache) between tests so they stay isolated.
 afterEach(() => {
   cleanup();
+  clearCache();
 });

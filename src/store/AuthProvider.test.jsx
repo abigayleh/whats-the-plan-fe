@@ -6,6 +6,7 @@ import { render, waitFor, act } from '../test/utils';
 import AuthProvider, { AuthContext } from './AuthProvider';
 import * as authApi from '../api/auth';
 import { setTokens, clearTokens, REFRESH_KEY } from '../api/client';
+import { readCache, writeCache } from '../utils/cache';
 
 vi.mock('../api/auth', () => ({
   me: vi.fn(),
@@ -76,5 +77,60 @@ describe('AuthProvider cross-tab sync', () => {
     fireStorage('r2');
     expect(seen.ctx.status).toBe('authed');
     expect(authApi.me).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('AuthProvider cached start', () => {
+  it('starts signed in from the cached user, then confirms and caches the fresh one', async () => {
+    localStorage.setItem(REFRESH_KEY, 'r1');
+    writeCache('user', user);
+    let confirm;
+    vi.mocked(authApi.me).mockReturnValue(new Promise((resolve) => { confirm = resolve; }));
+    const seen = {};
+    function Probe() {
+      seen.ctx = useContext(AuthContext);
+      return null;
+    }
+    render(<AuthProvider><Probe /></AuthProvider>);
+    expect(seen.ctx.status).toBe('authed');
+    expect(seen.ctx.user).toEqual(user);
+
+    await act(async () => confirm({ user: { ...user, name: 'Ada L' } }));
+    expect(readCache('user')).toEqual({ ...user, name: 'Ada L' });
+  });
+
+  it('ignores a cached user when there is no refresh token', async () => {
+    localStorage.setItem(REFRESH_KEY, 'r1');
+    writeCache('user', user);
+    localStorage.removeItem(REFRESH_KEY);
+    expect(readCache('user')).toEqual(user);
+    const seen = await mountAuth();
+    expect(seen.ctx.status).toBe('anon');
+  });
+
+  it('drops to anon when the restore fails, keeping the token and cache for next time', async () => {
+    localStorage.setItem(REFRESH_KEY, 'r1');
+    writeCache('user', user);
+    writeCache('groups', [{ id: 'g1' }]);
+    vi.mocked(authApi.me).mockRejectedValue(new Error('timeout'));
+    const seen = {};
+    function Probe() {
+      seen.ctx = useContext(AuthContext);
+      return null;
+    }
+    render(<AuthProvider><Probe /></AuthProvider>);
+    await waitFor(() => expect(seen.ctx.status).toBe('anon'));
+    expect(seen.ctx.user).toBeNull();
+    expect(readCache('groups')).toEqual([{ id: 'g1' }]);
+  });
+
+  it('wipes the cache on sign-out', async () => {
+    setTokens({ accessToken: 'a1', refreshToken: 'r1' });
+    vi.mocked(authApi.me).mockResolvedValue({ user });
+    const seen = await mountAuth();
+    writeCache('groups', [{ id: 'g1' }]);
+    await act(() => seen.ctx.signOut());
+    expect(readCache('groups')).toBeNull();
+    expect(readCache('user')).toBeNull();
   });
 });

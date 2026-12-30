@@ -199,6 +199,38 @@ describe('apiFetch 401 -> refresh -> retry', () => {
   });
 });
 
+describe('refresh retries against a cold backend', () => {
+  it('retries a transient failure and lets the waiting request through once it wakes', async () => {
+    vi.useFakeTimers();
+    localStorage.setItem('wtp_refresh', 'r1');
+    fetch
+      .mockRejectedValueOnce(new Error('timeout')) // refresh, server still asleep
+      .mockResolvedValueOnce(jsonRes(503)) // refresh, still waking
+      .mockResolvedValueOnce(jsonRes(200, { accessToken: 'new', refreshToken: 'r2' }))
+      .mockResolvedValueOnce(jsonRes(200, { ok: true }));
+    const pending = apiFetch('/api/groups');
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(await pending).toEqual({ ok: true });
+    expect(fetch).toHaveBeenCalledTimes(4);
+    vi.useRealTimers();
+  });
+
+  it('gives up after a few attempts but keeps the refresh token for the next load', async () => {
+    vi.useFakeTimers();
+    const onFail = vi.fn();
+    setOnAuthFailure(onFail);
+    localStorage.setItem('wtp_refresh', 'r1');
+    fetch.mockRejectedValue(new Error('timeout'));
+    const pending = apiFetch('/api/groups').catch((e) => e);
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(await pending).toBeInstanceOf(Error);
+    expect(fetch).toHaveBeenCalledTimes(4);
+    expect(getRefreshToken()).toBe('r1');
+    expect(onFail).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+});
+
 describe('ensureFreshToken', () => {
   it('returns true when the refresh succeeds', async () => {
     setTokens({ accessToken: 'old', refreshToken: 'r1' });

@@ -6,6 +6,7 @@ import { render, waitFor, act } from '../test/utils';
 import AppProvider from './AppProvider';
 import AppContext from './AppContext';
 import * as listsApi from '../api/lists';
+import { readCache, writeCache } from '../utils/cache';
 
 // Must be a stable reference: the provider keys effects off the auth user, so a fresh
 // object each render re-runs them forever.
@@ -105,5 +106,31 @@ describe('AppProvider task writes', () => {
     // A series is ticked per day, never flipped as a whole.
     expect(body).toHaveProperty('occurrenceDate');
     expect(body).not.toHaveProperty('status');
+  });
+});
+describe('AppProvider cache', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(listsApi.list).mockResolvedValue([list]);
+  });
+
+  it('starts from the cached lists and tasks before the fetch lands', () => {
+    localStorage.setItem('wtp_refresh', 'r1');
+    writeCache('lists', { lists: [list], tasks: [todo] });
+    vi.mocked(listsApi.list).mockReturnValue(new Promise(() => {}));
+    const seen = {};
+    function Probe() {
+      seen.ctx = useContext(AppContext);
+      return null;
+    }
+    render(<AppProvider><Probe /></AppProvider>);
+    expect(seen.ctx.tasks.map((t) => t.id)).toEqual(['t1']);
+    expect(seen.ctx.lists.some((l) => l.id === 'l1')).toBe(true);
+  });
+
+  it('caches what it fetched, in raw API shape', async () => {
+    localStorage.setItem('wtp_refresh', 'r1');
+    await mountStore([todo]);
+    expect(readCache('lists')).toEqual({ lists: [list], tasks: [todo] });
   });
 });
