@@ -435,6 +435,11 @@ $timeline-allday-height: 2.75rem;
     &--today {
       background: $color-primary-soft;
     }
+
+    // Missed days, shown only while they still hold undone to-dos.
+    &--past .week-todos__head {
+      color: $color-danger;
+    }
   }
 
   &__head {
@@ -471,7 +476,7 @@ $timeline-allday-height: 2.75rem;
 .task-row__title-input {
   min-width: 0;
   max-width: 100%;
-  padding: 0.125rem $spacing-xs;
+  padding: $spacing-xs;
   margin-left: -$spacing-xs;
   border: 1px solid transparent;
   border-radius: $radius-xs;

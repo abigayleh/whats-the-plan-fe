@@ -39,7 +39,7 @@ const TODO_WEEKS_PER_LOAD = 4;
 function CalendarPage() {
   useDocumentTitle('Calendar');
   const {
-    groups, lists, tasks, currentUser, personalSpace, toggleTask,
+    groups, lists, tasks, currentUser, personalSpace, toggleTask, refreshLists,
   } = useAppData();
   const {
     saveItem, deleteItem, skipOccurrence, moveItem, toggleStatus, arrangeItems,
@@ -311,19 +311,25 @@ function CalendarPage() {
   }
 
   // Todos list drop: move the to-do to `day` first if it came from elsewhere (keeping any time),
-  // then save that day's new order. The view shows the result until this settles.
+  // then save that day's new order. The view shows the result until this settles. A null day
+  // orders Unscheduled, which reads its positions off the lists rather than the calendar.
   async function handleArrangeTodo(item, day, orderedItems, moving) {
     try {
       if (moving) await moveItem(itemById(item.id) ?? item, { day, timed: false });
       await arrangeItems(orderedItems);
     } catch { /* ignore */ }
-    await refetch();
+    await (day ? refetch() : refreshLists());
   }
 
-  // Todos list add box: a new to-do in the default list on `day`; the view then places it.
-  async function handleCreateTodo(day, title) {
+  // Todos list add box: a new to-do on `day` in the default list; the view then places it.
+  // Unscheduled (null day) uses the list of the row it was typed below, when writable.
+  async function handleCreateTodo(day, title, rowListId) {
+    const rowList = lists.find((l) => l.id === rowListId && !l.isSystem);
     const { item } = await saveItem(null, {
-      origin: 'task', listId: newTodoListId, title, dueDate: startOfDay(day),
+      origin: 'task',
+      listId: day ? newTodoListId : (rowList?.id ?? unscheduledListId),
+      title,
+      dueDate: day ? startOfDay(day) : null,
     });
     return item.id;
   }
@@ -385,6 +391,8 @@ function CalendarPage() {
   }
 
   const newTodoListId = getDefaultListId(lists);
+  // Unscheduled to-dos only show from lists that keep them on the calendar.
+  const unscheduledListId = getDefaultListId(lists.filter((l) => l.showUnscheduledOnCalendar !== false));
 
   function openNewTodo() {
     setPlanItemModal({ mode: 'new', defaultOrigin: 'task', seed: { dueDate: focusDate } });
@@ -425,14 +433,17 @@ function CalendarPage() {
       weekCount={todoWeeks}
       tasks={baseVisibleItems}
       unscheduledTasks={unscheduledTasks}
+      overdueTasks={overdueTasks}
       lists={lists}
       onToggle={toggleItemStatus}
+      onToggleOverdue={toggleOverdueTask}
       onOpen={openItem}
       onOpenUnscheduled={openTaskById}
       onLoadMore={loadMoreTodoWeeks}
       onRename={handleRenameTodo}
       onArrange={handleArrangeTodo}
       onCreate={newTodoListId ? handleCreateTodo : undefined}
+      canAddUnscheduled={!!unscheduledListId}
     />
   );
 

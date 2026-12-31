@@ -230,3 +230,87 @@ describe('WeekTodosView', () => {
     });
   });
 });
+
+describe('WeekTodosView past days', () => {
+  const overdue = (id, title, d) => ({
+    id, sourceId: id, title, status: 'todo', colorKey: 'teal', origin: 'task',
+    dueDate: new Date(2026, 6, d), shownDay: new Date(2026, 6, d), missedDay: new Date(2026, 6, d),
+  });
+
+  it('shows past days that still have undone to-dos, oldest first, with no add box', () => {
+    renderView({
+      overdueTasks: [overdue('y', 'Yesterday', 14), overdue('o', 'Older', 12)],
+      onCreate: vi.fn(),
+    });
+    const past = [...document.querySelectorAll('.week-todos__day--past')];
+    expect(past.map((s) => s.querySelector('h3').textContent)).toEqual([
+      formatDayShort(new Date(2026, 6, 12)), formatDayShort(new Date(2026, 6, 14)),
+    ]);
+    expect(past[1]).toContainElement(screen.getByText('Yesterday'));
+    expect(past[1].querySelector('.quick-add-input')).toBeNull();
+    expect(screen.queryByText(formatDayShort(new Date(2026, 6, 13)))).not.toBeInTheDocument();
+  });
+
+  it('ignores drops onto a past day', () => {
+    const onArrange = vi.fn().mockResolvedValue();
+    renderView({ overdueTasks: [overdue('y', 'Yesterday', 14)], onArrange });
+    fireEvent.drop(screen.getByText('Yesterday').closest('section'), {
+      clientY: 0, dataTransfer: { getData: () => 'y' },
+    });
+    expect(onArrange).not.toHaveBeenCalled();
+  });
+
+  it('lets a past to-do be dragged onto a current day', async () => {
+    const onArrange = vi.fn().mockResolvedValue();
+    renderView({ overdueTasks: [overdue('y', 'Yesterday', 14)], onArrange });
+    const today = screen.getByText(formatDayShort(focusDate)).closest('section');
+    fireEvent.drop(today, { clientY: 0, dataTransfer: { getData: () => 'y' } });
+    await waitFor(() => expect(onArrange).toHaveBeenCalled());
+    expect(onArrange.mock.calls[0][3]).toBe(true);
+  });
+});
+
+describe('WeekTodosView unscheduled adds', () => {
+  const loose = (id, title, position) => ({
+    id, sourceId: id, title, status: 'todo', colorKey: 'teal', origin: 'task', listId: 'l2', position,
+  });
+  const panel = () => document.querySelector('.unscheduled-panel');
+  const order = (onArrange) => onArrange.mock.calls[0][2].map((t) => t.sourceId);
+
+  it('adds an unscheduled to-do from the panel add box', async () => {
+    const onCreate = vi.fn().mockResolvedValue('new');
+    const onArrange = vi.fn().mockResolvedValue();
+    renderView({
+      unscheduledTasks: [loose('a', 'Alpha', 0)], onCreate, onArrange, canAddUnscheduled: true,
+    });
+    await userEvent.type(panel().querySelector('.quick-add-input'), 'Someday{Enter}');
+    expect(onCreate).toHaveBeenCalledWith(null, 'Someday', undefined);
+    await waitFor(() => expect(onArrange).toHaveBeenCalled());
+    expect(onArrange.mock.calls[0][1]).toBeNull();
+    expect(order(onArrange)).toEqual(['a', 'new']);
+  });
+
+  it("opens a box below an unscheduled to-do after Enter on its rename, in that row's list", async () => {
+    const onCreate = vi.fn().mockResolvedValue('new');
+    const onArrange = vi.fn().mockResolvedValue();
+    renderView({
+      unscheduledTasks: [loose('b', 'Bravo', 1), loose('a', 'Alpha', 0)],
+      onCreate,
+      onArrange,
+      canAddUnscheduled: true,
+    });
+    await userEvent.click(screen.getByText('Alpha'));
+    await userEvent.keyboard('{Enter}');
+    const draft = screen.getByText('Alpha').closest('.task-row').nextElementSibling.querySelector('.quick-add-input');
+    expect(draft).toHaveFocus();
+    await userEvent.type(draft, 'Between{Enter}');
+    expect(onCreate).toHaveBeenCalledWith(null, 'Between', 'l2');
+    await waitFor(() => expect(onArrange).toHaveBeenCalled());
+    expect(order(onArrange)).toEqual(['a', 'new', 'b']);
+  });
+
+  it('offers no unscheduled add box when no list can take one', () => {
+    renderView({ onCreate: vi.fn() });
+    expect(panel().querySelector('.quick-add-input')).toBeNull();
+  });
+});

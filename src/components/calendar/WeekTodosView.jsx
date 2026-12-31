@@ -38,21 +38,40 @@ const dayTodos = (tasks, day) => sortDay(
   tasks.filter((t) => t.origin === 'task' && isTaskOnDay(t, day)),
   (t) => t.position,
 );
+const byPosition = (tasks) => sortDay(tasks, (t) => t.position);
+const sourceIdOf = (t) => t.sourceId ?? t.id;
+const UNSCHEDULED = 'unscheduled';
+
+// Overdue to-dos grouped onto the days they missed, oldest first, for days before `start`.
+function pastDays(overdueTasks, start) {
+  const byDay = new Map();
+  overdueTasks.forEach((task) => {
+    if (!task.shownDay || startOfDay(task.shownDay) >= start) return;
+    const day = startOfDay(task.shownDay);
+    const entry = byDay.get(day.toDateString()) ?? { day, todos: [] };
+    entry.todos.push(task);
+    byDay.set(day.toDateString(), entry);
+  });
+  return [...byDay.values()].sort((a, b) => a.day - b.day);
+}
 
 // Days stacked vertically from the focused day, `weekCount` weeks long; scrolling the sentinel
-// into view asks for more. Rows can be renamed in place, reordered within a day, dragged to
-// another day, or dragged in from the unscheduled panel alongside. Each day ends in an add box,
-// and Enter after a rename opens one right below that row.
+// into view asks for more. Past days still holding undone to-dos sit above, taking no adds or
+// drops. Rows can be renamed in place, reordered within a day, dragged to another day, or
+// dragged in from the unscheduled panel alongside. Each day (and Unscheduled) ends in an add
+// box, and Enter after a rename opens one right below that row.
 function WeekTodosView({
-  focusDate, weekCount, tasks, unscheduledTasks, lists,
-  onToggle, onOpen, onOpenUnscheduled, onLoadMore, onRename, onArrange, onCreate,
+  focusDate, weekCount, tasks, unscheduledTasks, overdueTasks = [], lists,
+  onToggle, onToggleOverdue, onOpen, onOpenUnscheduled, onLoadMore, onRename, onArrange, onCreate,
+  canAddUnscheduled = false,
 }) {
   const sentinelRef = useRef(null);
   const [dropAt, setDropAt] = useState(null); // { dayKey, index } while dragging over a day
   // An arrangement in flight, shown until its save settles: { item, dayKey, ids }.
   const [pending, setPending] = useState(null);
-  const [draft, setDraft] = useState(null); // { dayKey, afterId }: the add box below a renamed row
+  const [draft, setDraft] = useState(null); // { dayKey, afterId, listId }: the add box below a renamed row
   const latestTasks = useRef(tasks);
+  const latestUnscheduled = useRef(unscheduledTasks);
   const queue = useRef(Promise.resolve());
   const chain = useRef(new Map()); // sourceId → the to-do added right below it
   const start = startOfDay(focusDate);
@@ -67,6 +86,9 @@ function WeekTodosView({
     return () => observer.disconnect();
   }, [onLoadMore]);
   useEffect(() => { latestTasks.current = tasks; }, [tasks]);
+  useEffect(() => { latestUnscheduled.current = unscheduledTasks; }, [unscheduledTasks]);
+  const looseTodos = byPosition(unscheduledTasks);
+  const canAddLoose = !!onCreate && canAddUnscheduled;
 
   function todosFor(day) {
     const dayKey = day.toDateString();
@@ -77,12 +99,14 @@ function WeekTodosView({
 
   const resolveAfter = (id) => (chain.current.has(id) ? resolveAfter(chain.current.get(id)) : id);
 
-  // Creates run one at a time, each placed after the row it was typed below (or at the day's end),
-  // reading the day's order only once the earlier ones have landed so quick Enters keep their order.
-  function addTodo(day, title, afterId = null) {
+  // Creates run one at a time, each placed after the row it was typed below (or at the section's
+  // end), reading its order only once the earlier ones have landed so quick Enters keep their order.
+  // A null day is Unscheduled; `listId` is the list of the row it was typed below.
+  function addTodo(day, title, afterId = null, listId = undefined) {
     const step = queue.current.then(async () => {
-      const id = await onCreate(day, title);
-      const ids = dayTodos(latestTasks.current, day).map((t) => t.sourceId).filter((x) => x !== id);
+      const id = await (day ? onCreate(day, title) : onCreate(null, title, listId));
+      const current = day ? dayTodos(latestTasks.current, day) : byPosition(latestUnscheduled.current);
+      const ids = current.map(sourceIdOf).filter((x) => x !== id);
       const after = afterId && resolveAfter(afterId);
       ids.splice(ids.includes(after) ? ids.indexOf(after) + 1 : ids.length, 0, id);
       if (after) chain.current.set(after, id);
@@ -104,18 +128,23 @@ function WeekTodosView({
 
   function openDraft(dayKey, task) {
     chain.current.clear();
-    setDraft({ dayKey, afterId: task.sourceId });
+    setDraft({ dayKey, afterId: sourceIdOf(task), listId: task.listId });
   }
+
+  const draftBox = (onSubmit) => (
+    <TodoQuickAdd key="draft" asRow autoFocus onSubmit={onSubmit} onCancel={() => setDraft(null)} />
+  );
+  const looseAnchor = draftAnchor(UNSCHEDULED, looseTodos.map((t) => ({ sourceId: sourceIdOf(t) })));
 
   async function handleDrop(e, day, current) {
     e.preventDefault();
     setDropAt(null);
     const id = e.dataTransfer.getData('text/plain');
-    const item = tasks.find((t) => t.id === id) ?? unscheduledTasks.find((t) => t.id === id);
+    const item = [tasks, unscheduledTasks, overdueTasks].map((list) => list.find((t) => t.id === id)).find(Boolean);
     if (!item) return;
     const moving = !getTaskDay(item) || !isSameDay(getTaskDay(item), day);
     // Moving one day of a repeating to-do would drag its whole series along.
-    if (moving && item.isRecurring) return;
+    if (moving && (item.isRecurring || item.recurrenceRule)) return;
     const index = dropIndexAt(e.currentTarget, e.clientY);
     const from = current.findIndex((t) => t.id === id);
     const rest = current.filter((t) => t.id !== id);
@@ -132,6 +161,24 @@ function WeekTodosView({
   return (
     <div className="week-todos calendar-side-split">
       <div className="week-todos__days">
+        {pastDays(overdueTasks, start).map(({ day, todos }) => (
+          <section key={day.toDateString()} className="week-todos__day week-todos__day--past">
+            <h3 className="week-todos__head">{formatDayShort(day)}</h3>
+            {byPosition(todos).map((t) => (
+              <TaskRow
+                key={t.id}
+                task={t}
+                lists={lists}
+                day={day}
+                onToggle={onToggleOverdue}
+                onClick={onOpenUnscheduled}
+                onRename={onRename}
+                draggable
+                plain
+              />
+            ))}
+          </section>
+        ))}
         {days.map((day) => {
           const dayKey = day.toDateString();
           const todos = todosFor(day);
@@ -167,15 +214,7 @@ function WeekTodosView({
                   draggable
                   plain
                 />,
-                anchor === t.sourceId && (
-                  <TodoQuickAdd
-                    key="draft"
-                    asRow
-                    autoFocus
-                    onSubmit={(title) => addTodo(day, title, draft.afterId)}
-                    onCancel={() => setDraft(null)}
-                  />
-                ),
+                anchor === t.sourceId && draftBox((title) => addTodo(day, title, draft.afterId)),
               ])}
               {lineAt === todos.length && <div className="week-todos__drop-line" />}
               {onCreate && <TodoQuickAdd onSubmit={(title) => addTodo(day, title)} />}
@@ -185,11 +224,17 @@ function WeekTodosView({
         <div ref={sentinelRef} />
       </div>
       <UnscheduledPanel
-        tasks={unscheduledTasks}
+        tasks={looseTodos}
         lists={lists}
         onToggle={onToggle}
         onOpen={onOpenUnscheduled}
-      />
+        onRename={onRename}
+        onRenameEnter={canAddLoose ? (task) => openDraft(UNSCHEDULED, task) : undefined}
+        renderAfter={(t) => looseAnchor === sourceIdOf(t)
+          && draftBox((title) => addTodo(null, title, draft.afterId, draft.listId))}
+      >
+        {canAddLoose && <TodoQuickAdd onSubmit={(title) => addTodo(null, title)} />}
+      </UnscheduledPanel>
     </div>
   );
 }
